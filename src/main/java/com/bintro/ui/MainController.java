@@ -25,6 +25,7 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuBar;
@@ -91,6 +92,9 @@ public class MainController {
 
     /** The in-flight analysis task; null/done when idle. Drives Cancel. */
     private Task<Void> analysisTask;
+
+    /** User-chosen export destination, remembered for the session. */
+    private File exportDestination;
 
     @FXML private TableView<ClipMatchViewModel> clipTable;
     @FXML private TableColumn<ClipMatchViewModel, String> clipCol;
@@ -761,6 +765,25 @@ public class MainController {
             return;
         }
 
+        // Destination is user-chosen, remembered for the session so a
+        // re-export after corrections doesn't re-ask. Everything lands in a
+        // Bintro_Output subfolder so a careless pick can't scatter scene
+        // folders across someone's Desktop.
+        if (exportDestination == null || !exportDestination.isDirectory()) {
+            DirectoryChooser chooser = new DirectoryChooser();
+            chooser.setTitle("Choose Export Destination");
+            File parent = footageFolder.getParentFile();
+            if (parent != null && parent.isDirectory()) {
+                chooser.setInitialDirectory(parent);
+            }
+            File chosen = chooser.showDialog(exportButton.getScene().getWindow());
+            if (chosen == null) {
+                statusLabel.setText("Export cancelled — no destination chosen.");
+                return;
+            }
+            exportDestination = chosen;
+        }
+
         final List<ClipMatch> matches = clipTable.getItems().stream()
             .map(vm -> new ClipMatch(vm.clip(), vm.sceneNumber(),
                 vm.isExportNameCustomized() && vm.getExportName() != null
@@ -769,17 +792,22 @@ public class MainController {
                     : null))
             .toList();
         final List<Scene> scenesSnapshot = List.copyOf(scenes);
-        final File outputDir = new File(footageFolder.getParentFile(), "Bintro_Output");
+        final File outputDir = new File(exportDestination, "Bintro_Output");
 
         runButton.setDisable(true);
         exportButton.setDisable(true);
         statusLabel.setText("Exporting to " + outputDir.getAbsolutePath() + "…");
-        progressBar.setProgress(-1); // indeterminate
+        progressBar.setProgress(0);
 
         Task<File> task = new Task<>() {
             @Override
             protected File call() throws Exception {
-                new Exporter().export(matches, scenesSnapshot, outputDir);
+                new Exporter().export(matches, scenesSnapshot, outputDir,
+                    (done, total, filename) -> Platform.runLater(() -> {
+                        statusLabel.setText("Copying " + filename
+                            + " (" + done + " of " + total + ")…");
+                        progressBar.setProgress((double) done / total);
+                    }));
                 return outputDir;
             }
         };
@@ -794,7 +822,19 @@ public class MainController {
             alert.setTitle("Export complete");
             alert.setHeaderText("Export complete");
             alert.setContentText("Output: " + out.getAbsolutePath());
-            alert.showAndWait();
+            ButtonType openFolder = new ButtonType("Open Folder");
+            alert.getButtonTypes().setAll(openFolder, ButtonType.OK);
+            var pressed = alert.showAndWait();
+            if (pressed.isPresent() && pressed.get() == openFolder) {
+                try {
+                    if (java.awt.Desktop.isDesktopSupported()) {
+                        java.awt.Desktop.getDesktop().open(out);
+                    }
+                } catch (Exception e) {
+                    // Non-fatal — the path is already in the status bar.
+                    System.err.println("MainController: failed to open output folder: " + e);
+                }
+            }
         });
         task.setOnFailed(ev -> {
             runButton.setDisable(false);

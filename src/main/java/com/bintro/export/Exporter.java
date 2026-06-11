@@ -7,7 +7,6 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -34,15 +33,22 @@ public class Exporter {
     /** Default extension when a clip's filename has no dot. */
     private static final String DEFAULT_EXTENSION = "mp4";
 
+    /** Per-file progress callback for the long copy phase. */
+    @FunctionalInterface
+    public interface Progress {
+        void update(int done, int total, String filename);
+    }
+
     /**
      * Copies each match into its scene folder under {@code outputDir} and
      * writes the rename log. If {@link ClipMatch#exportName()} is set on a
      * row, that user-typed name wins; otherwise a counter-driven name is
      * computed and incremented to avoid collisions with files already in the
-     * target directory.
+     * target directory. Nothing is ever overwritten — colliding user-typed
+     * names get a {@code _2}, {@code _3}, … suffix, recorded in the log.
      */
-    public void export(List<ClipMatch> matches, List<Scene> scenes, File outputDir)
-            throws IOException {
+    public void export(List<ClipMatch> matches, List<Scene> scenes, File outputDir,
+                       Progress progress) throws IOException {
         Path root = outputDir.toPath();
         Files.createDirectories(root);
 
@@ -62,6 +68,8 @@ public class Exporter {
         String exportTime = LocalDateTime.now()
             .format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
         List<LogRow> logRows = new ArrayList<>(matches.size());
+        int totalFiles = matches.size();
+        int copied = 0;
 
         for (Map.Entry<Integer, List<ClipMatch>> entry : byScene.entrySet()) {
             int sceneNumber = entry.getKey();
@@ -77,9 +85,15 @@ public class Exporter {
                 Path target;
                 if (userBase != null && !userBase.isBlank()) {
                     // User-typed name — trust it. Sanitise just enough that
-                    // the filesystem accepts it.
+                    // the filesystem accepts it, and suffix rather than
+                    // silently clobber an existing file.
                     newBase = sanitise(userBase.trim());
                     target = bucket.resolve(newBase + "." + ext);
+                    int suffix = 2;
+                    while (Files.exists(target)) {
+                        target = bucket.resolve(newBase + "_" + suffix + "." + ext);
+                        suffix++;
+                    }
                 } else {
                     newBase = computeBase(sceneNumber, counter);
                     target = bucket.resolve(newBase + "." + ext);
@@ -91,8 +105,14 @@ public class Exporter {
                     counter++;
                 }
 
-                Files.copy(match.clip().file().toPath(), target,
-                    StandardCopyOption.REPLACE_EXISTING);
+                copied++;
+                if (progress != null) {
+                    progress.update(copied, totalFiles, target.getFileName().toString());
+                }
+                // No REPLACE_EXISTING: both naming paths already step around
+                // existing files, so an actual collision here should fail
+                // loudly rather than overwrite.
+                Files.copy(match.clip().file().toPath(), target);
 
                 String heading = sceneNumber > 0
                     ? headingByScene.getOrDefault(sceneNumber, "Unknown")
@@ -110,10 +130,16 @@ public class Exporter {
         writeRenameLog(root, logRows);
     }
 
+    /** Overload without progress reporting. */
+    public void export(List<ClipMatch> matches, List<Scene> scenes, File outputDir)
+            throws IOException {
+        export(matches, scenes, outputDir, null);
+    }
+
     /** Back-compat overload — passes an empty scene list so the log uses
      *  "Unmatched"/"Unknown" but the copy still works. */
     public void export(List<ClipMatch> matches, File outputDir) throws IOException {
-        export(matches, List.of(), outputDir);
+        export(matches, List.of(), outputDir, null);
     }
 
     static String folderFor(int sceneNumber) {
