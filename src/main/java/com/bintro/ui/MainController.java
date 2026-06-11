@@ -3,6 +3,7 @@ package com.bintro.ui;
 import com.bintro.App;
 import com.bintro.export.ClipMatch;
 import com.bintro.export.Exporter;
+import com.bintro.matching.BackendProbe;
 import com.bintro.matching.MatchResult;
 import com.bintro.matching.MatchType;
 import com.bintro.matching.SceneMatcher;
@@ -84,7 +85,11 @@ public class MainController {
     @FXML private Button selectFootageButton;
     @FXML private Button selectScriptButton;
     @FXML private Button runButton;
+    @FXML private Button cancelButton;
     @FXML private Button exportButton;
+
+    /** The in-flight analysis task; null/done when idle. Drives Cancel. */
+    private Task<Void> analysisTask;
 
     @FXML private TableView<ClipMatchViewModel> clipTable;
     @FXML private TableColumn<ClipMatchViewModel, String> clipCol;
@@ -469,11 +474,28 @@ public class MainController {
             || clips.isEmpty() || scenes.isEmpty());
     }
 
-    /** Phase 1: transcribe + match every clip, populate the review table. */
+    /**
+     * Phase 1: transcribe + match every clip, publishing each row to the
+     * review table as it completes so the user can start reviewing while
+     * later clips are still processing. Cancellable via the toolbar
+     * Cancel button — completed rows survive a cancel.
+     */
     @FXML
     private void onRun() {
+        if (analysisTask != null && analysisTask.isRunning()) {
+            return; // belt-and-braces — the Run button is disabled mid-run
+        }
+        // Whisper preflight: fail the run once, up front, instead of
+        // letting every clip fail identically.
+        String whisperProblem = Transcriber.preflightProblem();
+        if (whisperProblem != null) {
+            statusLabel.setText("Cannot run: " + whisperProblem);
+            return;
+        }
+
         runButton.setDisable(true);
         exportButton.setDisable(true);
+        setCancelVisible(true);
         progressBar.setProgress(0);
         transcriptLog.clear();
         // Bring the live transcript into view for the run. One-shot — the
@@ -481,23 +503,37 @@ public class MainController {
         if (rightTabPane != null && transcriptTab != null) {
             rightTabPane.getSelectionModel().select(transcriptTab);
         }
-        statusLabel.setText("Starting analysis…");
+        // Placeholder rows go away; real rows stream in as clips finish.
+        clipTable.getItems().clear();
+        statusLabel.setText("Checking AI backend…");
 
         final List<Clip> clipsSnapshot = List.copyOf(clips);
         final List<Scene> scenesSnapshot = List.copyOf(scenes);
 
-        Task<List<ClipMatchViewModel>> task = new Task<>() {
+        Task<Void> task = new Task<>() {
             @Override
-            protected List<ClipMatchViewModel> call() {
+            protected Void call() {
                 Transcriber transcriber = new Transcriber();
                 SceneMatcher dialogueMatcher = new SceneMatcher();
                 VisualMatcher visualMatcher = new VisualMatcher();
-                List<ClipMatchViewModel> rows = new ArrayList<>();
                 int total = clipsSnapshot.size();
 
+                // One cheap probe instead of a connection timeout per clip.
+                boolean backendUp = BackendProbe.isReachable();
+                if (!backendUp) {
+                    publish("AI backend offline — using keyword matching "
+                        + "(visual clips will be Unmatched).", 0);
+                    appendTranscriptLog("AI backend offline — using keyword "
+                        + "matching (visual clips will be Unmatched).\n\n");
+                }
+
                 for (int i = 0; i < total; i++) {
+                    if (isCancelled()) {
+                        return null;
+                    }
                     Clip clip = clipsSnapshot.get(i);
                     int idx = i + 1;
+                    boolean cachedTranscript = transcriber.isCached(clip);
                     publish("Transcribing " + clip.filename() + " (" + idx + " of " + total + ")…",
                         (double) i / total);
 
@@ -507,8 +543,13 @@ public class MainController {
                     boolean transcriptionFailed = false;
                     try {
                         transcript = transcriber.transcribe(clip);
-                        appendTranscriptLog("[" + clip.filename() + "]\n" + transcript + "\n\n");
+                        appendTranscriptLog("[" + clip.filename() + "]"
+                            + (cachedTranscript ? " (cached transcript)" : "")
+                            + "\n" + transcript + "\n\n");
                     } catch (Exception e) {
+                        if (isCancelled()) {
+                            return null; // interrupt-induced failure, not a real one
+                        }
                         transcriptionFailed = true;
                         publish("Transcription failed for " + clip.filename() + ": " + e.getMessage(),
                             (double) idx / total);
@@ -525,60 +566,121 @@ public class MainController {
                     MatchResult result;
                     try {
                         if (useVisual) {
-                            publish("Visually analysing " + clip.filename()
-                                    + " (" + idx + " of " + total + ")…",
-                                (double) i / total + 0.5 / total);
-                            result = visualMatcher.match(clip, scenesSnapshot);
+                            if (backendUp) {
+                                publish("Visually analysing " + clip.filename()
+                                        + " (" + idx + " of " + total + ")…",
+                                    (double) i / total + 0.5 / total);
+                                result = visualMatcher.match(clip, scenesSnapshot);
+                            } else {
+                                // Backend down: no frame extraction, no HTTP —
+                                // straight to Unmatched.
+                                result = new MatchResult(0, 0.0);
+                            }
                         } else {
                             publish("Matching " + clip.filename() + " (" + idx + " of " + total + ")…",
                                 (double) i / total + 0.5 / total);
-                            result = dialogueMatcher.match(clip, transcript, scenesSnapshot);
+                            result = dialogueMatcher.match(clip, transcript, scenesSnapshot, backendUp);
                         }
                     } catch (Exception e) {
                         publish("Match failed for " + clip.filename() + ": " + e.getMessage(),
                             (double) idx / total);
                         result = new MatchResult(0, 0.0);
                     }
+                    if (isCancelled()) {
+                        return null;
+                    }
 
-                    rows.add(new ClipMatchViewModel(clip, transcript,
-                        result.sceneNumber(), scenesSnapshot, matchType));
+                    // 3. Publish the finished row immediately.
+                    final ClipMatchViewModel vm = new ClipMatchViewModel(clip, transcript,
+                        result.sceneNumber(), scenesSnapshot, matchType);
+                    final int rowsDone = idx;
+                    Platform.runLater(() -> {
+                        clipTable.getItems().add(vm);
+                        refreshExportNames();
+                        refreshScriptViewThrottled(rowsDone, total);
+                    });
                     publish(clip.filename() + " → "
                             + (result.sceneNumber() > 0 ? "Scene " + result.sceneNumber() : "Unmatched")
                             + (useVisual ? " (visual)" : ""),
                         (double) idx / total);
                 }
                 publish("Analysis complete. Review matches, then click Export.", 1.0);
-                return rows;
+                return null;
             }
 
             private void publish(String status, double progress) {
                 Platform.runLater(() -> {
+                    if (isCancelled()) {
+                        return; // don't clobber the "cancelled" status
+                    }
                     statusLabel.setText(status);
                     progressBar.setProgress(progress);
                 });
             }
         };
 
-        task.setOnSucceeded(ev -> {
-            runButton.setDisable(false);
-            List<ClipMatchViewModel> result = task.getValue();
-            clipTable.setItems(FXCollections.observableArrayList(result));
-            exportButton.setDisable(result.isEmpty());
-            refreshExportNames();
-            refreshScriptView();
-        });
+        task.setOnSucceeded(ev -> finishRun(null, clipsSnapshot.size()));
+        task.setOnCancelled(ev -> finishRun("cancelled", clipsSnapshot.size()));
         task.setOnFailed(ev -> {
-            runButton.setDisable(false);
             Throwable t = task.getException();
-            statusLabel.setText("Analysis failed: " + (t != null ? t.getMessage() : "unknown error"));
             if (t != null) {
                 t.printStackTrace();
             }
+            finishRun("failed: " + (t != null ? t.getMessage() : "unknown error"),
+                clipsSnapshot.size());
         });
 
+        analysisTask = task;
         Thread worker = new Thread(task, "bintro-analysis");
         worker.setDaemon(true);
         worker.start();
+    }
+
+    @FXML
+    private void onCancelRun() {
+        if (analysisTask != null) {
+            analysisTask.cancel(); // interrupts the worker → kills whisper
+        }
+    }
+
+    /**
+     * Common end-of-run UI reset for success / cancel / failure. Rows
+     * already published stay in the table; Export is enabled whenever
+     * there's anything to export.
+     */
+    private void finishRun(String problem, int totalClips) {
+        runButton.setDisable(false);
+        setCancelVisible(false);
+        int done = clipTable.getItems().size();
+        exportButton.setDisable(clipTable.getItems().isEmpty());
+        refreshExportNames();
+        refreshScriptView();
+        if ("cancelled".equals(problem)) {
+            statusLabel.setText("Analysis cancelled — " + done + " of "
+                + totalClips + " clips processed.");
+            progressBar.setProgress(0);
+        } else if (problem != null) {
+            statusLabel.setText("Analysis " + problem);
+            progressBar.setProgress(0);
+        }
+    }
+
+    private void setCancelVisible(boolean visible) {
+        if (cancelButton != null) {
+            cancelButton.setVisible(visible);
+            cancelButton.setManaged(visible);
+        }
+    }
+
+    /**
+     * Refreshes the script viewer as rows stream in. PDF gutter bars are
+     * cheap — every row. FDX reloads the whole WebView document, so only
+     * every 3rd row (and the final one) to avoid visible flicker.
+     */
+    private void refreshScriptViewThrottled(int rowsDone, int total) {
+        if (isPdfScript || rowsDone == total || rowsDone % 3 == 0) {
+            refreshScriptView();
+        }
     }
 
     /** Phase 2: read scene numbers out of the table (user may have edited some) and export. */

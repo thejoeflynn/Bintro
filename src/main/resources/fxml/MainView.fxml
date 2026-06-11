@@ -79,6 +79,9 @@
                 <Button fx:id="runButton" text="Run"
                         onAction="#onRun" disable="true"
                         styleClass="bintro-toolbar-button"/>
+                <Button fx:id="cancelButton" text="Cancel"
+                        onAction="#onCancelRun" visible="false" managed="false"
+                        styleClass="bintro-toolbar-button-ghost"/>
                 <Button fx:id="exportButton" text="Export"
                         onAction="#onExport" disable="true"
                         styleClass="bintro-toolbar-button-ghost"/>

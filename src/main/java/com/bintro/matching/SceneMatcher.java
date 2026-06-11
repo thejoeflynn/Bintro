@@ -31,6 +31,22 @@ public class SceneMatcher {
         .build();
 
     public MatchResult match(Clip clip, String transcript, List<Scene> scenes) {
+        return match(clip, transcript, scenes, true);
+    }
+
+    /**
+     * Match with an explicit backend-availability hint. Pass {@code false}
+     * (typically from a per-run {@link BackendProbe} result) to skip the
+     * HTTP request entirely and go straight to the local keyword matcher —
+     * avoids paying a connection timeout per clip when Msty is offline.
+     */
+    public MatchResult match(Clip clip, String transcript, List<Scene> scenes,
+                             boolean backendAvailable) {
+        if (!backendAvailable) {
+            System.out.println("SceneMatcher: backend flagged offline — "
+                + "using local keyword matcher for '" + clip.filename() + "'");
+            return new LocalSceneMatcher().match(transcript, scenes);
+        }
         System.out.println("SceneMatcher: matching clip '" + clip.filename()
             + "' against " + scenes.size() + " scenes, transcript length="
             + (transcript == null ? 0 : transcript.length()) + " chars");

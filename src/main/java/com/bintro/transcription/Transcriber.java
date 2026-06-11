@@ -7,11 +7,15 @@ import org.bytedeco.javacv.FFmpegFrameGrabber;
 import org.bytedeco.javacv.FFmpegFrameRecorder;
 import org.bytedeco.javacv.Frame;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Transcribes a {@link Clip}'s audio track via a local whisper.cpp subprocess.
@@ -27,7 +31,55 @@ import java.util.List;
  */
 public class Transcriber {
 
+    private static final int DEFAULT_TIMEOUT_SECONDS = 300;
+
+    /**
+     * Process-lifetime transcript cache so re-running analysis (e.g. to
+     * re-match after starting Msty) skips audio extraction + whisper.
+     * Keyed by path|mtime|length so an edited or replaced file misses.
+     * Transcripts are small — an unbounded map is fine.
+     */
+    private static final Map<String, String> CACHE = new ConcurrentHashMap<>();
+
+    /**
+     * Validates the whisper configuration up front so a missing binary or
+     * model fails the run once, with a clear message, instead of failing
+     * identically for every clip. Returns null when everything checks out.
+     */
+    public static String preflightProblem() {
+        String binary = Config.get("whisper.binary.path");
+        String model = Config.get("whisper.model.path");
+        if (binary == null || binary.isBlank()) {
+            return "whisper.binary.path is not set in config.properties";
+        }
+        if (model == null || model.isBlank()) {
+            return "whisper.model.path is not set in config.properties";
+        }
+        if (!new File(binary).isFile()) {
+            return "whisper binary not found: " + binary;
+        }
+        if (!new File(model).isFile()) {
+            return "whisper model not found: " + model;
+        }
+        return null;
+    }
+
+    /** True if {@link #transcribe(Clip)} would be served from the cache. */
+    public boolean isCached(Clip clip) {
+        return CACHE.containsKey(cacheKey(clip));
+    }
+
+    private static String cacheKey(Clip clip) {
+        File f = clip.file();
+        return f.getAbsolutePath() + "|" + f.lastModified() + "|" + f.length();
+    }
+
     public String transcribe(Clip clip) throws IOException {
+        String key = cacheKey(clip);
+        String cached = CACHE.get(key);
+        if (cached != null) {
+            return cached;
+        }
         Path wav = Files.createTempFile("bintro-", ".wav");
         // whisper.cpp writes "<wav>.txt" alongside the input.
         Path txt = wav.resolveSibling(wav.getFileName() + ".txt");
@@ -43,7 +95,9 @@ public class Transcriber {
                     throw new IOException("whisper produced no .txt output for " + wav);
                 }
             }
-            return Files.readString(txt).strip();
+            String transcript = Files.readString(txt).strip();
+            CACHE.put(key, transcript);
+            return transcript;
         } catch (IOException e) {
             throw e;
         } catch (Exception e) {
@@ -75,7 +129,7 @@ public class Transcriber {
         }
     }
 
-    private void runWhisper(Path wav) throws IOException, InterruptedException {
+    private void runWhisper(Path wav) throws IOException {
         String binary = Config.get("whisper.binary.path");
         String model = Config.get("whisper.model.path");
         if (binary == null || binary.isBlank()) {
@@ -105,9 +159,48 @@ public class Transcriber {
         drain.setDaemon(true);
         drain.start();
 
-        int rc = proc.waitFor();
+        // Interruptible, bounded wait: poll in 500 ms slices so a cancelled
+        // run (thread interrupt) kills the subprocess promptly, and a hung
+        // whisper can never stall a run past the configured timeout.
+        long timeoutSeconds = parseLongDefault(
+            Config.get("whisper.timeout.seconds"), DEFAULT_TIMEOUT_SECONDS);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
+        while (true) {
+            try {
+                if (proc.waitFor(500, TimeUnit.MILLISECONDS)) {
+                    break;
+                }
+            } catch (InterruptedException e) {
+                proc.destroyForcibly();
+                Thread.currentThread().interrupt();
+                throw new IOException("Transcription interrupted", e);
+            }
+            if (Thread.interrupted()) {
+                proc.destroyForcibly();
+                Thread.currentThread().interrupt();
+                throw new IOException("Transcription interrupted");
+            }
+            if (System.nanoTime() >= deadline) {
+                proc.destroyForcibly();
+                throw new IOException("whisper.cpp timed out after "
+                    + timeoutSeconds + "s (whisper.timeout.seconds)");
+            }
+        }
+        int rc = proc.exitValue();
         if (rc != 0) {
             throw new IOException("whisper.cpp exited with code " + rc);
+        }
+    }
+
+    private static long parseLongDefault(String s, long def) {
+        if (s == null || s.isBlank()) {
+            return def;
+        }
+        try {
+            long v = Long.parseLong(s.trim());
+            return v > 0 ? v : def;
+        } catch (NumberFormatException e) {
+            return def;
         }
     }
 
