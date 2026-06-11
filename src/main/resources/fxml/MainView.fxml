@@ -136,7 +136,8 @@
                                         </Tab>
                                         <Tab fx:id="transcriptTab" text="Transcript">
                                             <content>
-                                                <TextArea fx:id="transcriptLog" editable="false" wrapText="true"/>
+                                                <TextArea fx:id="transcriptLog" editable="false" wrapText="true"
+                                                  styleClass="bintro-transcript"/>
                                             </content>
                                         </Tab>
                                     </tabs>

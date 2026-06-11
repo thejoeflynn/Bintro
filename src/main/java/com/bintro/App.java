@@ -10,6 +10,7 @@ import javafx.stage.Stage;
 import java.io.InputStream;
 import java.net.URL;
 import java.util.Set;
+import java.util.prefs.Preferences;
 
 public class App extends Application {
 
@@ -19,11 +20,20 @@ public class App extends Application {
     private static final Set<String> KNOWN_THEMES = Set.of(
         "light", "dark", "navy", "forest");
 
+    private static final String THEME_PREF_KEY = "theme";
+    private static final Preferences PREFS = Preferences.userNodeForPackage(App.class);
+
     /**
      * Active theme name (process-wide). Updated by the theme menu so newly
      * spawned main windows pick up the same look as the existing one.
+     * Restored from user preferences so it survives a relaunch.
      */
-    private static volatile String activeTheme = "light";
+    private static volatile String activeTheme =
+        sanitizeTheme(PREFS.get(THEME_PREF_KEY, "light"));
+
+    private static String sanitizeTheme(String theme) {
+        return theme != null && KNOWN_THEMES.contains(theme) ? theme : "light";
+    }
 
     public static String getActiveTheme() {
         return activeTheme;
@@ -32,6 +42,7 @@ public class App extends Application {
     public static void setActiveTheme(String theme) {
         if (theme != null && KNOWN_THEMES.contains(theme)) {
             activeTheme = theme;
+            PREFS.put(THEME_PREF_KEY, theme);
         }
     }
 

@@ -242,6 +242,55 @@
     -fx-text-fill: #1a1a1a;
 }
 
+/* ───── Container coverage (Light) ─────────────────────────── */
+/* Containers must not paint their modena defaults over the themed
+ * root — that's what made theme switching look broken once the
+ * layout nested everything in SplitPanes and a TabPane. */
+.split-pane {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+.split-pane > .split-pane-divider {
+    -fx-background-color: #e0e0e0;
+    -fx-padding: 0 1 0 1;
+}
+.bintro-tab-pane > .tab-content-area {
+    -fx-background-color: transparent;
+}
+.bintro-clip-table .placeholder .label {
+    -fx-text-fill: #999999;
+}
+.bintro-clip-table > .virtual-flow > .clipped-container > .sheet {
+    -fx-background-color: transparent;
+}
+
+/* Transcript tab text area */
+.bintro-transcript {
+    -fx-background-color: transparent;
+    -fx-text-fill: #333333;
+    -fx-font-size: 11px;
+}
+.bintro-transcript .content {
+    -fx-background-color: #ffffff;
+}
+
+/* Progress bar */
+.progress-bar > .track {
+    -fx-background-color: #e0e0e0;
+    -fx-background-radius: 3;
+}
+.progress-bar > .bar {
+    -fx-background-color: #1a1a1a;
+    -fx-background-radius: 3;
+}
+
+/* PDF viewer chrome — the gutter area around the rendered pages.
+ * The pages themselves intentionally stay paper-white. */
+.pdf-page-viewer,
+.pdf-page-viewer > .viewport {
+    -fx-background-color: #e8e7e3;
+}
+
 /* ───── Scrollbars (Light) ─────────────────────────────────── */
 /* Thin, minimal, no arrow buttons — app-wide. (Arrows are collapsed
  * via zero padding/sizes; avoid `-fx-shape: ""`, which the JavaFX 17
@@ -378,6 +427,15 @@
 .theme-dark .scroll-bar .thumb:hover   { -fx-background-color: #606060; }
 .theme-dark .scroll-bar .thumb:pressed { -fx-background-color: #808080; }
 
+.theme-dark .split-pane > .split-pane-divider { -fx-background-color: #3a3a3c; }
+.theme-dark .bintro-clip-table .placeholder .label { -fx-text-fill: #666666; }
+.theme-dark .bintro-transcript { -fx-text-fill: #e0e0e0; }
+.theme-dark .bintro-transcript .content { -fx-background-color: #1c1c1e; }
+.theme-dark .progress-bar > .track { -fx-background-color: #2a2a2c; }
+.theme-dark .progress-bar > .bar { -fx-background-color: #e8e8e8; }
+.theme-dark .pdf-page-viewer,
+.theme-dark .pdf-page-viewer > .viewport { -fx-background-color: #141416; }
+
 
 /* ───── Navy theme ─────────────────────────────────────────── */
 .theme-navy { -fx-background-color: #0f1c30; }
@@ -470,6 +528,15 @@
 .theme-navy .scroll-bar .thumb:hover   { -fx-background-color: #3a6090; }
 .theme-navy .scroll-bar .thumb:pressed { -fx-background-color: #4a80b4; }
 
+.theme-navy .split-pane > .split-pane-divider { -fx-background-color: #253a5a; }
+.theme-navy .bintro-clip-table .placeholder .label { -fx-text-fill: #5a7090; }
+.theme-navy .bintro-transcript { -fx-text-fill: #d8e4f4; }
+.theme-navy .bintro-transcript .content { -fx-background-color: #0f1c30; }
+.theme-navy .progress-bar > .track { -fx-background-color: #162540; }
+.theme-navy .progress-bar > .bar { -fx-background-color: #4a8fd4; }
+.theme-navy .pdf-page-viewer,
+.theme-navy .pdf-page-viewer > .viewport { -fx-background-color: #0b1626; }
+
 
 /* ───── Forest theme ───────────────────────────────────────── */
 .theme-forest { -fx-background-color: #1a2820; }
@@ -561,3 +628,12 @@
 .theme-forest .scroll-bar .thumb         { -fx-background-color: #2a4a30; }
 .theme-forest .scroll-bar .thumb:hover   { -fx-background-color: #3a6040; }
 .theme-forest .scroll-bar .thumb:pressed { -fx-background-color: #4a8050; }
+
+.theme-forest .split-pane > .split-pane-divider { -fx-background-color: #304838; }
+.theme-forest .bintro-clip-table .placeholder .label { -fx-text-fill: #5a7a60; }
+.theme-forest .bintro-transcript { -fx-text-fill: #d4e8d8; }
+.theme-forest .bintro-transcript .content { -fx-background-color: #1a2820; }
+.theme-forest .progress-bar > .track { -fx-background-color: #223328; }
+.theme-forest .progress-bar > .bar { -fx-background-color: #4ea860; }
+.theme-forest .pdf-page-viewer,
+.theme-forest .pdf-page-viewer > .viewport { -fx-background-color: #141f18; }

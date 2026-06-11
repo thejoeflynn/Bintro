@@ -1045,7 +1045,7 @@ public class MainController {
             }
             if (newT.getUserData() instanceof String themeName) {
                 App.setActiveTheme(themeName);
-                applyThemeToCurrentScene();
+                applyThemeToAllWindows();
             }
         });
 
@@ -1075,6 +1075,21 @@ public class MainController {
             return;
         }
         App.applyActiveTheme(clipTable.getScene());
+    }
+
+    /**
+     * Restyles every open window (File → New Project can spawn several) so
+     * a theme change never leaves stale windows behind.
+     */
+    private void applyThemeToAllWindows() {
+        for (javafx.stage.Window w : javafx.stage.Window.getWindows()) {
+            if (w.getScene() != null) {
+                App.applyActiveTheme(w.getScene());
+            }
+        }
+        // The hosting scene may not be attached yet if the theme menu fired
+        // during initialize() — the deferred path covers it.
+        applyThemeToCurrentScene();
     }
 
     /**
