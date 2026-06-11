@@ -96,6 +96,14 @@ public class MainController {
     /** User-chosen export destination, remembered for the session. */
     private File exportDestination;
 
+    /**
+     * Defers the heavyweight MediaPlayer construction so arrow-keying
+     * through the table doesn't build and dispose a player per row.
+     * Panel visibility stays immediate — only the load is debounced.
+     */
+    private final javafx.animation.PauseTransition videoLoadDebounce =
+        new javafx.animation.PauseTransition(javafx.util.Duration.millis(250));
+
     @FXML private TableView<ClipMatchViewModel> clipTable;
     @FXML private TableColumn<ClipMatchViewModel, String> clipCol;
     @FXML private TableColumn<ClipMatchViewModel, String> exportNameCol;
@@ -179,6 +187,7 @@ public class MainController {
         clipTable.getSelectionModel().selectedItemProperty().addListener(
             (obs, oldVm, newVm) -> {
                 if (newVm == null) {
+                    videoLoadDebounce.stop();
                     videoPlayer.stop();
                     videoPlayer.setVisible(false);
                     videoPlayer.setManaged(false);
@@ -195,7 +204,10 @@ public class MainController {
                 videoPlayer.setVisible(true);
                 videoPlayer.setManaged(true);
                 mainVerticalSplit.layout();
-                videoPlayer.load(newVm.clip());
+                // Restart the debounce; only the selection the user settles
+                // on actually constructs a MediaPlayer.
+                videoLoadDebounce.setOnFinished(e -> videoPlayer.load(newVm.clip()));
+                videoLoadDebounce.playFromStart();
             });
 
         // Re-install the Java-side bridge as `window.bintro` after every page
@@ -896,6 +908,40 @@ public class MainController {
         if (isPdfScript && pdfPageViewer != null) {
             pdfPageViewer.updateGutterBars(scenes, byScene);
         } else {
+            // loadContent resets the WebView scroll position — capture it
+            // and restore once the fresh document finishes loading, so a
+            // scene-number edit doesn't bounce the script back to the top.
+            double scrollY = -1;
+            try {
+                Object y = scriptWebView.getEngine().executeScript("window.scrollY");
+                if (y instanceof Number n) {
+                    scrollY = n.doubleValue();
+                }
+            } catch (Exception ignored) {
+                // No document yet / JS unavailable — degrade to a plain reload.
+            }
+            if (scrollY > 0) {
+                final double restoreY = scrollY;
+                var workerState = scriptWebView.getEngine().getLoadWorker().stateProperty();
+                javafx.beans.value.ChangeListener<Worker.State> restore =
+                    new javafx.beans.value.ChangeListener<>() {
+                        @Override
+                        public void changed(
+                                javafx.beans.value.ObservableValue<? extends Worker.State> o,
+                                Worker.State oldS, Worker.State newS) {
+                            if (newS == Worker.State.SUCCEEDED) {
+                                try {
+                                    scriptWebView.getEngine().executeScript(
+                                        "window.scrollTo(0, " + restoreY + ");");
+                                } catch (Exception ignored) {
+                                    // Non-fatal — worst case the view is at the top.
+                                }
+                                workerState.removeListener(this);
+                            }
+                        }
+                    };
+                workerState.addListener(restore);
+            }
             scriptWebView.getEngine().loadContent(
                 ScriptRenderer.render(scenes, byScene), "text/html");
         }
