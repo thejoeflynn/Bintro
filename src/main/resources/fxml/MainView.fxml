@@ -40,7 +40,7 @@
                             <SeparatorMenuItem/>
                             <Menu text="Export">
                                 <items>
-                                    <MenuItem text="Export to Folder…" onAction="#onExport"/>
+                                    <MenuItem fx:id="exportMenuItem" text="Export to Folder…" onAction="#onExport"/>
                                     <MenuItem text="Final Draft (.fdx) (Coming soon)" disable="true"/>
                                     <MenuItem text="Adobe Premiere Pro (Coming soon)" disable="true"/>
                                     <MenuItem text="DaVinci Resolve (Coming soon)" disable="true"/>

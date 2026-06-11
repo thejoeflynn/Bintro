@@ -80,6 +80,7 @@ public class MainController {
     private static final String VERSION_STRING = "0.1.0 — Early Preview";
 
     @FXML private MenuBar menuBar;
+    @FXML private javafx.scene.control.MenuItem exportMenuItem;
     @FXML private javafx.scene.control.RadioMenuItem themeLight;
     @FXML private javafx.scene.control.RadioMenuItem themeDark;
     @FXML private javafx.scene.control.RadioMenuItem themeNavy;
@@ -150,7 +151,7 @@ public class MainController {
     @FXML
     private void initialize() {
         runButton.setDisable(true);
-        exportButton.setDisable(true);
+        setExportEnabled(false);
         statusLabel.setText("Ready");
         progressBar.setProgress(0);
         // On macOS this puts the menu bar into the system menu strip; on
@@ -380,7 +381,7 @@ public class MainController {
                 appendTranscriptLog(sb.toString());
             }
             // Selecting new footage invalidates any previous analysis.
-            exportButton.setDisable(true);
+            setExportEnabled(false);
             updateRunEnabled();
             updateWindowTitle();
             updateCountsAndPath();
@@ -456,7 +457,7 @@ public class MainController {
             rebuildClipTableFromScan();
             statusLabel.setText("Loaded " + scenes.size() + " scene(s) from " + file.getName() + ".");
             // Selecting a new script invalidates any previous analysis.
-            exportButton.setDisable(true);
+            setExportEnabled(false);
             updateRunEnabled();
             updateWindowTitle();
             updateCountsAndPath();
@@ -576,7 +577,7 @@ public class MainController {
         }
 
         runButton.setDisable(true);
-        exportButton.setDisable(true);
+        setExportEnabled(false);
         setCancelVisible(true);
         progressBar.setProgress(0);
         transcriptLog.clear();
@@ -734,7 +735,7 @@ public class MainController {
         runButton.setDisable(false);
         setCancelVisible(false);
         int done = clipTable.getItems().size();
-        exportButton.setDisable(clipTable.getItems().isEmpty());
+        setExportEnabled(!clipTable.getItems().isEmpty());
         refreshExportNames();
         refreshScriptView();
         if ("cancelled".equals(problem)) {
@@ -751,6 +752,18 @@ public class MainController {
         if (cancelButton != null) {
             cancelButton.setVisible(visible);
             cancelButton.setManaged(visible);
+        }
+    }
+
+    /**
+     * Toggles both export entry points together — toolbar button and
+     * File → Export menu item — so a run or an in-flight export can't be
+     * double-triggered from the menu while the button is disabled.
+     */
+    private void setExportEnabled(boolean enabled) {
+        exportButton.setDisable(!enabled);
+        if (exportMenuItem != null) {
+            exportMenuItem.setDisable(!enabled);
         }
     }
 
@@ -807,7 +820,7 @@ public class MainController {
         final File outputDir = new File(exportDestination, "Bintro_Output");
 
         runButton.setDisable(true);
-        exportButton.setDisable(true);
+        setExportEnabled(false);
         statusLabel.setText("Exporting to " + outputDir.getAbsolutePath() + "…");
         progressBar.setProgress(0);
 
@@ -826,7 +839,7 @@ public class MainController {
 
         task.setOnSucceeded(ev -> {
             runButton.setDisable(false);
-            exportButton.setDisable(false);
+            setExportEnabled(true);
             progressBar.setProgress(1.0);
             File out = task.getValue();
             statusLabel.setText("Export complete: " + out.getAbsolutePath());
@@ -850,7 +863,7 @@ public class MainController {
         });
         task.setOnFailed(ev -> {
             runButton.setDisable(false);
-            exportButton.setDisable(false);
+            setExportEnabled(true);
             progressBar.setProgress(0);
             Throwable t = task.getException();
             statusLabel.setText("Export failed: " + (t != null ? t.getMessage() : "unknown error"));
@@ -1218,6 +1231,9 @@ public class MainController {
 
     @FXML
     private void onMenuQuit() {
+        // Platform.exit() bypasses WINDOW_CLOSE_REQUEST, so release the
+        // render pool / PDDocument / media player explicitly first.
+        disposeOnClose();
         Platform.exit();
     }
 

@@ -124,8 +124,13 @@ public class App extends Application {
     }
 
     public static void main(String[] args) {
-        System.setProperty("com.apple.awt.application.icon",
-            App.class.getResource("/images/bintro.icns").getPath());
+        // Optional dock icon. Only meaningful as a real file path — inside a
+        // packaged JAR getPath() doesn't point at anything AWT can read, and
+        // a missing resource must not NPE the launcher.
+        URL icon = App.class.getResource("/images/bintro.icns");
+        if (icon != null && "file".equals(icon.getProtocol())) {
+            System.setProperty("com.apple.awt.application.icon", icon.getPath());
+        }
         launch(args);
     }
 }
