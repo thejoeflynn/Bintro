@@ -1,0 +1,28 @@
+# Bintro Configuration
+# -------------------------------------------------------
+# Copy this file to config.properties and fill in your values.
+# config.properties is gitignored and should NEVER be committed.
+# -------------------------------------------------------
+
+# Local AI backend (Msty, Ollama, or any OpenAI-compatible server)
+ai.backend.url=http://localhost:11434/v1
+
+# Model for dialogue scene matching (transcript -> scene)
+ai.match.model=qwen2.5
+
+# Model for visual scene matching (video frames -> scene description)
+ai.visual.model=gemma4
+
+# Number of key frames to extract per clip for visual matching
+ai.visual.frames=4
+
+# Path to whisper.cpp binary (can be absolute or relative to project root)
+whisper.binary.path=whisper/whisper
+
+# Path to whisper model file
+whisper.model.path=whisper/models/ggml-base.en.bin
+
+# Per-clip transcription timeout in seconds. A whisper.cpp process that
+# runs longer than this is killed and the clip is routed to visual
+# matching instead, so one hung clip can never stall a run.
+whisper.timeout.seconds=300

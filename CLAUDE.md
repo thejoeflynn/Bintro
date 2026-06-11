@@ -23,7 +23,7 @@ Bintro is a desktop application for Mac and Windows that helps video editors and
    - Falls back to keyword overlap matching if Msty is unreachable
 6. Results populate the review table (clip → scene number, editable)
 7. User reviews matches, corrects mismatches, edits export names if needed
-8. User clicks Export → clips copied to scene folders, rename_log.csv written
+8. User clicks Export → chooses a destination folder (asked once per session; output goes to `<chosen>/Bintro_Output/`) → clips copied to scene folders with per-file progress, rename_log.csv written, completion alert offers "Open Folder"
 
 ## Tech Stack
 
@@ -175,7 +175,7 @@ public record ClipMatch(Clip clip, int sceneNumber, String exportName)
 ```
 
 ### `export/Exporter.java`
-Groups clips by scene, copies to `Scene_NN/` or `Unmatched/` folders. Renames to `01_001.mp4` format (or user-typed name if customized). Writes `rename_log.csv` with original name, new name, scene number, heading, duration, export time.
+Groups clips by scene, copies to `Scene_NN/` or `Unmatched/` folders. Renames to `01_001.mp4` format (or user-typed name if customized). Never overwrites: colliding user-typed names get `_2`/`_3`… suffixes. Optional `Exporter.Progress` callback reports (done, total, filename) per copy. Writes `rename_log.csv` with original name, new name, scene number, heading, duration, export time.
 
 ### `ui/MainController.java`
 Two-phase pipeline controller. Phase 1: scan → transcribe → match → populate TableView. Phase 2: export on user confirmation. Has `@FXML` fields for toolbar buttons, clip TableView, scene ListView, status label, progress bar, WebView/PdfPageViewer, VideoPlayerPanel, theme radio menu items (`themeLight`, `themeDark`, `themeNavy`, `themeForest`).
@@ -202,15 +202,15 @@ JavaFX VBox with `MediaView`, play/pause button, scrub `Slider`, timecode `Label
 
 Four themes: **Light** (default), **Dark**, **Navy**, **Forest**.
 
-`theme.css` uses `-bintro-*` CSS custom properties. Theme class applied to scene root:
+`theme.css` styles components via `.bintro-*` classes with `.theme-N .bintro-foo` descendant-selector overrides. Theme class applied to scene root:
 - Light: no class (base `.root` definition)
 - Dark: `.theme-dark`
 - Navy: `.theme-navy`
 - Forest: `.theme-forest`
 
-Theme management is in `App.java` — no separate `ThemeManager.java` exists. The methods `setActiveTheme()`, `applyActiveTheme()`, and `attachThemeStylesheet()` handle all theme logic.
+Theme management is in `App.java` — no separate `ThemeManager.java` exists. The methods `setActiveTheme()`, `applyActiveTheme()`, and `attachThemeStylesheet()` handle all theme logic. The active theme persists across launches via `java.util.prefs.Preferences`, and switching restyles every open window.
 
-**Known issue:** Themes stopped working after features 19+20 were merged. This is a pending bug fix.
+**Do not add `@font-face` blocks to `theme.css`.** The JavaFX 17 CssParser NPEs on a `@font-face` whose URL doesn't resolve, and that aborts the ENTIRE stylesheet (this was the feature 19+20 "themes broken" bug, fixed in feature 23). Fonts are loaded in `App.loadFragmentCore()` via `Font.loadFont()` instead.
 
 ## config.properties
 
@@ -232,6 +232,10 @@ whisper.binary.path=whisper/whisper
 
 # whisper model
 whisper.model.path=whisper/models/ggml-base.en.bin
+
+# Per-clip transcription timeout in seconds (default 300). A whisper.cpp
+# process that exceeds it is killed so one hung clip can't stall a run.
+whisper.timeout.seconds=300
 ```
 
 `config.properties` is gitignored. Copy from `config.properties.example`.
@@ -270,9 +274,13 @@ All features were built by pasting prompts from `prompts/` into Claude Code sess
 | feature-17-msty-local-backend.md | Replace Claude API with Msty | Done |
 | feature-18-smart-rename-export.md | Smart rename on export + CSV log | Done |
 | feature-19-video-player.md | In-app video player | Done |
-| feature-20-themes.md | Light/Dark/Navy/Forest themes | Done (themes have a bug — pending fix) |
+| feature-20-themes.md | Light/Dark/Navy/Forest themes | Done (bug fixed in feature 23) |
 | feature-21-slate-detection.md | Slate/clapperboard detection | **NOT YET BUILT** |
 | feature-22-java17-maven-port.md | Migrate to Java 17 + Maven | Done |
+| feature-23-ui-overhaul.md | Theme bug fix + film-tool UI restyle | Done |
+| feature-24-video-player-script-tabs.md | Resizable video player + tab/pane styling | Done |
+| feature-25-transcript-drag-scrollbars.md | Transcript tab, PDF lazy-render fix, scrollbars, drag-and-drop | Done |
+| feature-26-operation-health.md | Workflow smoothness: cancel/incremental runs, background scan/parse, theme coverage+persistence, export flow, robustness | Done |
 
 ## Next Feature
 
