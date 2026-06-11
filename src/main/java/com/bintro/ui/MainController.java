@@ -10,6 +10,7 @@ import com.bintro.matching.SceneMatcher;
 import com.bintro.matching.VisualMatcher;
 import com.bintro.media.Clip;
 import com.bintro.media.MediaScanner;
+import com.bintro.media.ScanResult;
 import com.bintro.parser.Scene;
 import com.bintro.parser.ScenePositionIndex;
 import com.bintro.parser.ScriptParser;
@@ -325,23 +326,63 @@ public class MainController {
 
     /**
      * Sets {@code folder} as the footage source and scans it into the clip
-     * table. Shared by the toolbar button and window drag-and-drop.
+     * table on a background thread — FFmpeg-probing dozens of clips would
+     * otherwise freeze the window. Shared by the toolbar button and window
+     * drag-and-drop.
      */
     private void loadFootageFolder(File folder) {
         footageFolder = folder;
         statusLabel.setText("Scanning footage…");
-        try {
-            clips = new MediaScanner().scanFolder(folder);
+        selectFootageButton.setDisable(true);
+        runButton.setDisable(true);
+
+        Task<ScanResult> task = new Task<>() {
+            @Override
+            protected ScanResult call() {
+                return new MediaScanner().scan(folder, (current, total) ->
+                    Platform.runLater(() -> statusLabel.setText(
+                        "Probing clip " + current + " of " + total + "…")));
+            }
+        };
+        task.setOnSucceeded(ev -> {
+            selectFootageButton.setDisable(false);
+            ScanResult result = task.getValue();
+            clips = result.clips();
             rebuildClipTableFromScan();
-            statusLabel.setText("Loaded " + clips.size() + " clip(s) from " + folder.getName() + ".");
-        } catch (Exception e) {
-            statusLabel.setText("Failed to scan footage: " + e.getMessage());
-        }
-        // Selecting new footage invalidates any previous analysis.
-        exportButton.setDisable(true);
-        updateRunEnabled();
-        updateWindowTitle();
-        updateCountsAndPath();
+            String skippedNote = result.skipped() > 0
+                ? " (" + result.skipped() + " skipped — see Transcript log)"
+                : "";
+            statusLabel.setText("Loaded " + clips.size() + " clip(s) from "
+                + folder.getName() + skippedNote + ".");
+            if (result.skipped() > 0) {
+                StringBuilder sb = new StringBuilder(
+                    "Skipped while scanning " + folder.getName() + ":\n");
+                for (String detail : result.skippedDetails()) {
+                    sb.append("  ").append(detail).append('\n');
+                }
+                sb.append('\n');
+                appendTranscriptLog(sb.toString());
+            }
+            // Selecting new footage invalidates any previous analysis.
+            exportButton.setDisable(true);
+            updateRunEnabled();
+            updateWindowTitle();
+            updateCountsAndPath();
+        });
+        task.setOnFailed(ev -> {
+            selectFootageButton.setDisable(false);
+            Throwable t = task.getException();
+            statusLabel.setText("Failed to scan footage: "
+                + (t != null ? t.getMessage() : "unknown error"));
+            if (t != null) {
+                t.printStackTrace();
+            }
+            updateRunEnabled();
+        });
+
+        Thread worker = new Thread(task, "bintro-footage-scan");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     @FXML
@@ -359,12 +400,25 @@ public class MainController {
     }
 
     /**
-     * Parses {@code file} as the screenplay and primes the scene list and
-     * script viewer. Shared by the toolbar button and window drag-and-drop.
+     * Parses {@code file} as the screenplay on a background thread (PDFBox
+     * extraction on a long script freezes the window otherwise), then primes
+     * the scene list and script viewer. Shared by the toolbar button and
+     * window drag-and-drop.
      */
     private void loadScriptFile(File file) {
-        try {
-            scenes = new ScriptParser().parse(file);
+        statusLabel.setText("Parsing script…");
+        selectScriptButton.setDisable(true);
+        runButton.setDisable(true);
+
+        Task<List<Scene>> task = new Task<>() {
+            @Override
+            protected List<Scene> call() throws Exception {
+                return new ScriptParser().parse(file);
+            }
+        };
+        task.setOnSucceeded(ev -> {
+            selectScriptButton.setDisable(false);
+            scenes = task.getValue();
             scriptFile = file;
             sceneList.setItems(FXCollections.observableArrayList(
                 scenes.stream().map(s -> s.sceneNumber() + ". " + cleanHeading(s)).toList()
@@ -385,14 +439,26 @@ public class MainController {
             // Rebuild table so new VMs reference the freshly loaded scenes for heading lookup.
             rebuildClipTableFromScan();
             statusLabel.setText("Loaded " + scenes.size() + " scene(s) from " + file.getName() + ".");
-        } catch (Exception e) {
-            statusLabel.setText("Failed to parse script: " + e.getMessage());
-        }
-        // Selecting a new script invalidates any previous analysis.
-        exportButton.setDisable(true);
-        updateRunEnabled();
-        updateWindowTitle();
-        updateCountsAndPath();
+            // Selecting a new script invalidates any previous analysis.
+            exportButton.setDisable(true);
+            updateRunEnabled();
+            updateWindowTitle();
+            updateCountsAndPath();
+        });
+        task.setOnFailed(ev -> {
+            selectScriptButton.setDisable(false);
+            Throwable t = task.getException();
+            statusLabel.setText("Failed to parse script: "
+                + (t != null ? t.getMessage() : "unknown error"));
+            if (t != null) {
+                t.printStackTrace();
+            }
+            updateRunEnabled();
+        });
+
+        Thread worker = new Thread(task, "bintro-script-parse");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     /**

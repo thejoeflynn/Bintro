@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiConsumer;
 
 public class MediaScanner {
 
@@ -20,30 +21,51 @@ public class MediaScanner {
     /**
      * Scans {@code folder} for video files (non-recursive) and probes each with
      * FFmpeg to extract duration and timecode. Files that fail to open are
-     * logged to stderr and skipped — they do not abort the scan.
+     * skipped — they do not abort the scan — and reported in the result so the
+     * UI can surface them.
+     *
+     * @param progress optional (current, total) callback, invoked before each
+     *                 probe; pass null for no progress reporting
      */
-    public List<Clip> scanFolder(File folder) {
+    public ScanResult scan(File folder, BiConsumer<Integer, Integer> progress) {
         if (folder == null || !folder.isDirectory()) {
-            return List.of();
+            return ScanResult.empty();
         }
         File[] children = folder.listFiles();
         if (children == null) {
-            return List.of();
+            return ScanResult.empty();
+        }
+
+        List<File> candidates = new ArrayList<>();
+        for (File f : children) {
+            if (f.isFile() && isVideoFile(f)) {
+                candidates.add(f);
+            }
         }
 
         List<Clip> clips = new ArrayList<>();
-        for (File f : children) {
-            if (!f.isFile() || !isVideoFile(f)) {
-                continue;
+        List<String> skipped = new ArrayList<>();
+        int total = candidates.size();
+        int current = 0;
+        for (File f : candidates) {
+            current++;
+            if (progress != null) {
+                progress.accept(current, total);
             }
             try {
                 clips.add(probe(f));
             } catch (Exception e) {
+                skipped.add(f.getName() + ": " + e.getMessage());
                 System.err.println("Skipping " + f.getName() + ": " + e.getMessage());
             }
         }
         clips.sort(Comparator.comparing(Clip::filename, String.CASE_INSENSITIVE_ORDER));
-        return clips;
+        return new ScanResult(List.copyOf(clips), skipped.size(), List.copyOf(skipped));
+    }
+
+    /** Convenience overload without progress reporting or skip details. */
+    public List<Clip> scanFolder(File folder) {
+        return scan(folder, null).clips();
     }
 
     Clip probe(File file) throws FrameGrabber.Exception {
