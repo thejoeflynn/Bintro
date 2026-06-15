@@ -502,7 +502,7 @@ public class PdfPageViewer extends BorderPane {
      * visible page. Re-runs on every resize, so the page always shows whole —
      * no manual zoom, no clipping.
      */
-    private final class PageCanvas extends Region {
+    private final class PageCanvas extends Pane {
         @Override
         protected void layoutChildren() {
             double w = getWidth();
