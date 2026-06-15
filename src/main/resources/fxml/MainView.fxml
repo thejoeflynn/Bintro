@@ -52,6 +52,8 @@
                     </Menu>
                     <Menu text="View">
                         <items>
+                            <MenuItem fx:id="editInputsMenuItem" text="Edit Footage / Script…" onAction="#onShowSetup"/>
+                            <SeparatorMenuItem/>
                             <Menu text="Theme">
                                 <items>
                                     <RadioMenuItem fx:id="themeLight"  text="Light"  userData="light"  selected="true" accelerator="Shortcut+1"/>
@@ -69,7 +71,8 @@
                     </Menu>
                 </menus>
             </MenuBar>
-            <HBox alignment="CENTER_LEFT" styleClass="bintro-toolbar">
+            <HBox fx:id="toolbar" alignment="CENTER_LEFT" styleClass="bintro-toolbar"
+                  visible="false" managed="false">
                 <Button fx:id="selectFootageButton" text="Select Footage"
                         onAction="#onSelectFootage" styleClass="bintro-toolbar-button"/>
                 <Button fx:id="selectScriptButton" text="Select Script"
@@ -90,65 +93,120 @@
     </top>
 
     <center>
-        <VBox fx:id="centerBox">
+        <StackPane fx:id="centerStack">
             <children>
-                <!-- Vertical split: workspace on top, resizable video preview
-                     below. The divider is driven from MainController — pushed
-                     to 1.0 (collapsed) when no clip is selected. -->
-                <SplitPane fx:id="mainVerticalSplit" orientation="VERTICAL"
-                           dividerPositions="0.70" VBox.vgrow="ALWAYS">
+                <!-- Layer 1 (bottom): the comparison workspace. -->
+                <SplitPane fx:id="workspaceSplit" dividerPositions="0.55">
                     <items>
-                        <SplitPane dividerPositions="0.55">
-                            <items>
-                                <VBox spacing="0">
-                                    <children>
-                                        <HBox alignment="CENTER_LEFT" styleClass="bintro-footage-header">
-                                            <Label text="FOOTAGE" styleClass="bintro-footage-header-label"/>
-                                            <Region HBox.hgrow="ALWAYS"/>
-                                            <Label fx:id="footageCountLabel" text="" styleClass="bintro-footage-count"/>
-                                        </HBox>
-                                        <TableView fx:id="clipTable" editable="true"
-                                                   styleClass="bintro-clip-table" VBox.vgrow="ALWAYS">
-                                            <columns>
-                                                <TableColumn fx:id="clipCol" text="Clip" prefWidth="180"/>
-                                                <TableColumn fx:id="exportNameCol" text="Export Name" prefWidth="120"/>
-                                                <TableColumn fx:id="transcriptCol" text="Transcript" prefWidth="240"/>
-                                                <TableColumn fx:id="typeCol" text="Type" prefWidth="80"/>
-                                                <TableColumn fx:id="sceneNumberCol" text="Scene #" prefWidth="80"/>
-                                                <TableColumn fx:id="sceneHeadingCol" text="Scene Heading" prefWidth="220"/>
-                                            </columns>
-                                        </TableView>
-                                    </children>
-                                </VBox>
-                                <TabPane fx:id="rightTabPane" tabClosingPolicy="UNAVAILABLE" styleClass="bintro-tab-pane">
-                                    <tabs>
-                                        <Tab text="Scenes">
-                                            <content>
-                                                <ListView fx:id="sceneList" styleClass="bintro-scene-list"/>
-                                            </content>
-                                        </Tab>
-                                        <Tab text="Script">
-                                            <content>
-                                                <StackPane fx:id="scriptStack">
-                                                    <WebView fx:id="scriptWebView"/>
-                                                </StackPane>
-                                            </content>
-                                        </Tab>
-                                        <Tab fx:id="transcriptTab" text="Transcript">
-                                            <content>
-                                                <TextArea fx:id="transcriptLog" editable="false" wrapText="true"
-                                                  styleClass="bintro-transcript"/>
-                                            </content>
-                                        </Tab>
-                                    </tabs>
-                                </TabPane>
-                            </items>
-                        </SplitPane>
-                        <StackPane fx:id="videoSlot" minHeight="0"/>
+                        <VBox spacing="0">
+                            <children>
+                                <HBox alignment="CENTER_LEFT" styleClass="bintro-footage-header">
+                                    <Label text="FOOTAGE" styleClass="bintro-footage-header-label"/>
+                                    <Region HBox.hgrow="ALWAYS"/>
+                                    <Label fx:id="footageCountLabel" text="" styleClass="bintro-footage-count"/>
+                                </HBox>
+                                <TableView fx:id="clipTable" editable="true"
+                                           styleClass="bintro-clip-table" VBox.vgrow="ALWAYS">
+                                    <columns>
+                                        <TableColumn fx:id="clipCol" text="Clip" prefWidth="180"/>
+                                        <TableColumn fx:id="exportNameCol" text="Export Name" prefWidth="120"/>
+                                        <TableColumn fx:id="transcriptCol" text="Transcript" prefWidth="240"/>
+                                        <TableColumn fx:id="typeCol" text="Type" prefWidth="80"/>
+                                        <TableColumn fx:id="sceneNumberCol" text="Scene #" prefWidth="80"/>
+                                        <TableColumn fx:id="sceneHeadingCol" text="Scene Heading" prefWidth="220"/>
+                                    </columns>
+                                </TableView>
+                            </children>
+                        </VBox>
+                        <TabPane fx:id="rightTabPane" tabClosingPolicy="UNAVAILABLE" styleClass="bintro-tab-pane">
+                            <tabs>
+                                <Tab text="Scenes">
+                                    <content>
+                                        <ListView fx:id="sceneList" styleClass="bintro-scene-list"/>
+                                    </content>
+                                </Tab>
+                                <Tab text="Script">
+                                    <content>
+                                        <StackPane fx:id="scriptStack">
+                                            <WebView fx:id="scriptWebView"/>
+                                        </StackPane>
+                                    </content>
+                                </Tab>
+                                <Tab fx:id="transcriptTab" text="Transcript">
+                                    <content>
+                                        <TextArea fx:id="transcriptLog" editable="false" wrapText="true"
+                                          styleClass="bintro-transcript"/>
+                                    </content>
+                                </Tab>
+                            </tabs>
+                        </TabPane>
                     </items>
                 </SplitPane>
+
+                <!-- Layer 2: setup screen, shown first. Two drop zones + Run. -->
+                <VBox fx:id="setupPane" styleClass="bintro-setup-pane"
+                      alignment="CENTER" spacing="26">
+                    <padding>
+                        <Insets top="40" right="60" bottom="40" left="60"/>
+                    </padding>
+                    <children>
+                        <VBox alignment="CENTER" spacing="6">
+                            <children>
+                                <Label text="Set up your project" styleClass="bintro-setup-title"/>
+                                <Label text="Add a folder of raw footage and a screenplay, then run the match."
+                                       styleClass="bintro-setup-subtitle"/>
+                            </children>
+                        </VBox>
+
+                        <HBox alignment="CENTER" spacing="22" maxWidth="760">
+                            <children>
+                                <VBox fx:id="footageZone" styleClass="bintro-drop-zone"
+                                      alignment="CENTER" spacing="10"
+                                      onMouseClicked="#onSelectFootage" HBox.hgrow="ALWAYS">
+                                    <children>
+                                        <Label text="🎬" styleClass="bintro-drop-zone-icon"/>
+                                        <Label text="Footage" styleClass="bintro-drop-zone-title"/>
+                                        <Label text="Drop a folder of clips here, or click to browse"
+                                               styleClass="bintro-drop-zone-hint" wrapText="true"/>
+                                        <Label fx:id="footageZoneStatus" text=""
+                                               styleClass="bintro-drop-zone-status" wrapText="true"/>
+                                    </children>
+                                </VBox>
+                                <VBox fx:id="scriptZone" styleClass="bintro-drop-zone"
+                                      alignment="CENTER" spacing="10"
+                                      onMouseClicked="#onSelectScript" HBox.hgrow="ALWAYS">
+                                    <children>
+                                        <Label text="📄" styleClass="bintro-drop-zone-icon"/>
+                                        <Label text="Script" styleClass="bintro-drop-zone-title"/>
+                                        <Label text="Drop a .pdf or .fdx screenplay here, or click to browse"
+                                               styleClass="bintro-drop-zone-hint" wrapText="true"/>
+                                        <Label fx:id="scriptZoneStatus" text=""
+                                               styleClass="bintro-drop-zone-status" wrapText="true"/>
+                                    </children>
+                                </VBox>
+                            </children>
+                        </HBox>
+
+                        <Button fx:id="setupRunButton" text="Run Match"
+                                onAction="#onRun" disable="true"
+                                styleClass="bintro-setup-run"/>
+                        <Label fx:id="setupStatusLabel" text="" styleClass="bintro-setup-status"/>
+                    </children>
+                </VBox>
+
+                <!-- Layer 3 (top): full-window loading overlay, hidden until Run. -->
+                <VBox fx:id="loadingOverlay" styleClass="bintro-loading-overlay"
+                      alignment="CENTER" spacing="18" visible="false" managed="false">
+                    <children>
+                        <Label text="Matching footage to scenes" styleClass="bintro-loading-title"/>
+                        <Label fx:id="overlayStatusLabel" text="Starting…" styleClass="bintro-loading-status"/>
+                        <ProgressBar fx:id="overlayProgressBar" progress="0.0" prefWidth="380"/>
+                        <Button fx:id="overlayCancelButton" text="Cancel"
+                                onAction="#onCancelRun" styleClass="bintro-toolbar-button-ghost"/>
+                    </children>
+                </VBox>
             </children>
-        </VBox>
+        </StackPane>
     </center>
 
     <bottom>

@@ -180,6 +180,8 @@ Groups clips by scene, copies to `Scene_NN/` or `Unmatched/` folders. Renames to
 ### `ui/MainController.java`
 Two-phase pipeline controller. Phase 1: scan → transcribe → match → populate TableView. Phase 2: export on user confirmation. Has `@FXML` fields for toolbar buttons, clip TableView, scene ListView, status label, progress bar, WebView/PdfPageViewer, VideoPlayerPanel, theme radio menu items (`themeLight`, `themeDark`, `themeNavy`, `themeForest`).
 
+As of feature 27 the center is a `StackPane` (`centerStack`) with three layers: the comparison workspace (`workspaceSplit`), a dedicated **setup screen** (`setupPane` — two click/drop zones for footage + script and a Run button), and a **full-window loading overlay** (`loadingOverlay` with `overlayStatusLabel` + `overlayProgressBar` + Cancel) shown while analysis runs. `showSetup()` / `showWorkspace()` / `setLoadingOverlayShown()` drive the transitions; the toolbar is hidden on the setup screen. View → "Edit Footage / Script…" (`onShowSetup`) returns to the setup screen. The setup zones reuse the existing `onSelectFootage` / `onSelectScript` handlers and window-level drag-and-drop; `updateSetupZones()` reflects loaded state.
+
 ### `ui/WelcomeController.java`
 Dark welcome screen (#111111 background), logo image, "Footage Organizer" subtitle, primary + ghost buttons. "New Project" opens main window.
 
@@ -193,10 +195,10 @@ Renders FDX scenes as HTML with screenplay formatting (scene headings, action, c
 Java object exposed to WebView JS via `window.bintro`. Has `selectClip(String filename)` called from JS gutter bar clicks.
 
 ### `ui/PdfPageViewer.java`
-Lazy-loading PDF viewer. Fast first pass creates placeholders from page dimensions. Viewport scroll listener triggers background rendering of visible pages (`RENDER_SCALE = 1.0f`). Gutter bars are JavaFX `Rectangle` shapes positioned using `ScenePositionIndex` pixel coordinates. Has `dispose()` method.
+Extends `BorderPane`. Shows **one page at a time** (feature 27): top nav bar with Prev / Next buttons and a `N / total` page counter; center is the single rendered page plus its per-page gutter inside a `ScrollPane`. Each page is its own coordinate space, so gutter bars (JavaFX `Rectangle` shapes positioned via `ScenePositionIndex`) only draw for the visible page — this fixes the cross-page drift of the old continuous-scroll layout. Pages render on demand on a single-thread pool and are cached (`RENDER_SCALE = 1.5f`). `scrollToScene(n)` jumps to the page containing that scene (drives jump-to-scene from clip selection). Public API (`loadPdf`, `setPositionIndex`, `updateGutterBars`, `scrollToScene`, `setOnClipSelected`, `dispose`) is unchanged from the previous version.
 
 ### `ui/VideoPlayerPanel.java`
-JavaFX VBox with `MediaView`, play/pause button, scrub `Slider`, timecode `Label` (HH:MM:SS:FF at 24fps), volume `Slider`. Black background. Handles `MediaException` for unsupported formats (MXF, R3D, ProRes) with friendly fallback message. Initially hidden; shown when a clip row is selected.
+JavaFX VBox with `MediaView`, play/pause button, scrub `Slider`, timecode `Label` (HH:MM:SS:FF at 24fps), volume `Slider`. Black background. Handles `MediaException` for unsupported formats (MXF, R3D, ProRes) with friendly fallback message. As of feature 27 it is the **root of a floating, draggable, closable `Stage`** (`videoStage`, built lazily in MainController) that opens when a clip row is selected — it is no longer docked at the bottom of the main window. Closing the window stops playback; selecting another clip re-opens it.
 
 ## Theming
 
@@ -281,6 +283,7 @@ All features were built by pasting prompts from `prompts/` into Claude Code sess
 | feature-24-video-player-script-tabs.md | Resizable video player + tab/pane styling | Done |
 | feature-25-transcript-drag-scrollbars.md | Transcript tab, PDF lazy-render fix, scrollbars, drag-and-drop | Done |
 | feature-26-operation-health.md | Workflow smoothness: cancel/incremental runs, background scan/parse, theme coverage+persistence, export flow, robustness | Done |
+| feature-27-setup-screen-floating-video-paged-pdf.md | Dedicated setup screen + full-window loading overlay, floating pop-out video player, one-page-at-a-time PDF with jump-to-scene | Done |
 
 ## Next Feature
 

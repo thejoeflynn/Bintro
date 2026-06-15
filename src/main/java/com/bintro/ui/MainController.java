@@ -43,6 +43,7 @@ import javafx.scene.image.ImageView;
 import javafx.scene.input.Dragboard;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.web.WebView;
@@ -123,16 +124,32 @@ public class MainController {
     @FXML private StackPane scriptStack;
     @FXML private WebView scriptWebView;
     @FXML private BorderPane mainRoot;
-    @FXML private VBox centerBox;
-    @FXML private SplitPane mainVerticalSplit;
-    @FXML private StackPane videoSlot;
+    @FXML private HBox toolbar;
+    @FXML private StackPane centerStack;
+    @FXML private SplitPane workspaceSplit;
     @FXML private TabPane rightTabPane;
     @FXML private Tab transcriptTab;
+    @FXML private javafx.scene.control.MenuItem editInputsMenuItem;
 
-    /** Divider position when the video preview opens from collapsed. */
-    private static final double VIDEO_DIVIDER_OPEN = 0.65;
+    // ── Setup screen (shown before the first run) ──
+    @FXML private VBox setupPane;
+    @FXML private VBox footageZone;
+    @FXML private VBox scriptZone;
+    @FXML private Label footageZoneStatus;
+    @FXML private Label scriptZoneStatus;
+    @FXML private Label setupStatusLabel;
+    @FXML private Button setupRunButton;
 
-    /** In-app video preview, hosted in the vertical SplitPane's bottom slot. */
+    // ── Full-window loading overlay (shown while analysis runs) ──
+    @FXML private VBox loadingOverlay;
+    @FXML private Label overlayStatusLabel;
+    @FXML private ProgressBar overlayProgressBar;
+    @FXML private Button overlayCancelButton;
+
+    /** Floating, draggable, closable video preview window. */
+    private Stage videoStage;
+
+    /** In-app video preview, hosted in {@link #videoStage}. */
     private VideoPlayerPanel videoPlayer;
 
     /** Created lazily when the user first opens a PDF script. */
@@ -163,6 +180,7 @@ public class MainController {
         wireThemeMenu();
         applyThemeToCurrentScene();
         setupDragAndDrop();
+        showSetup();
 
         // Scroll the script viewer to the selected row's scene.
         clipTable.getSelectionModel().selectedItemProperty().addListener((obs, oldVm, newVm) -> {
@@ -172,41 +190,18 @@ public class MainController {
             scrollScriptTo(newVm.sceneNumber());
         });
 
-        // Video preview lives in the bottom half of the vertical SplitPane.
-        // Collapsed (divider pushed to 1.0) until the user picks a row in
-        // the clip table; while open the user can drag the divider to
-        // resize the preview.
+        // Video preview lives in a separate floating window, opened when the
+        // user selects a clip row. The debounce means only the selection the
+        // user actually settles on constructs a MediaPlayer.
         videoPlayer = new VideoPlayerPanel();
-        videoPlayer.setVisible(false);
-        videoPlayer.setManaged(false);
-        if (videoSlot != null) {
-            videoSlot.getChildren().add(videoPlayer);
-        }
-        if (mainVerticalSplit != null) {
-            mainVerticalSplit.setDividerPosition(0, 1.0);
-        }
         clipTable.getSelectionModel().selectedItemProperty().addListener(
             (obs, oldVm, newVm) -> {
                 if (newVm == null) {
                     videoLoadDebounce.stop();
                     videoPlayer.stop();
-                    videoPlayer.setVisible(false);
-                    videoPlayer.setManaged(false);
-                    mainVerticalSplit.setDividerPosition(0, 1.0);
-                    mainVerticalSplit.layout();
                     return;
                 }
-                if (oldVm == null) {
-                    // Opening from collapsed — restore the default split.
-                    // Re-selecting while already open keeps whatever divider
-                    // position the user dragged to.
-                    mainVerticalSplit.setDividerPosition(0, VIDEO_DIVIDER_OPEN);
-                }
-                videoPlayer.setVisible(true);
-                videoPlayer.setManaged(true);
-                mainVerticalSplit.layout();
-                // Restart the debounce; only the selection the user settles
-                // on actually constructs a MediaPlayer.
+                showVideoWindow();
                 videoLoadDebounce.setOnFinished(e -> videoPlayer.load(newVm.clip()));
                 videoLoadDebounce.playFromStart();
             });
@@ -248,6 +243,89 @@ public class MainController {
         }
         if (videoPlayer != null) {
             videoPlayer.dispose();
+        }
+        if (videoStage != null) {
+            videoStage.close();
+            videoStage = null;
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    //  View-state transitions: setup screen ↔ workspace ↔ overlay
+    // ─────────────────────────────────────────────────────────────
+
+    /** Shows the dedicated setup screen and hides the comparison workspace. */
+    private void showSetup() {
+        setNodeShown(setupPane, true);
+        setNodeShown(loadingOverlay, false);
+        setNodeShown(toolbar, false);
+        if (workspaceSplit != null) {
+            workspaceSplit.setVisible(false);
+        }
+        if (editInputsMenuItem != null) {
+            editInputsMenuItem.setDisable(true);
+        }
+    }
+
+    /** Reveals the comparison workspace (and toolbar), hiding the setup screen. */
+    private void showWorkspace() {
+        setNodeShown(setupPane, false);
+        setNodeShown(toolbar, true);
+        if (workspaceSplit != null) {
+            workspaceSplit.setVisible(true);
+        }
+        if (editInputsMenuItem != null) {
+            editInputsMenuItem.setDisable(false);
+        }
+    }
+
+    /** Shows or hides the full-window loading overlay on top of the workspace. */
+    private void setLoadingOverlayShown(boolean shown) {
+        setNodeShown(loadingOverlay, shown);
+    }
+
+    private static void setNodeShown(javafx.scene.Node node, boolean shown) {
+        if (node != null) {
+            node.setVisible(shown);
+            node.setManaged(shown);
+        }
+    }
+
+    /** Menu hook: return to the setup screen to change footage / script. */
+    @FXML
+    private void onShowSetup() {
+        if (analysisTask != null && analysisTask.isRunning()) {
+            return;
+        }
+        showSetup();
+    }
+
+    /**
+     * Opens (or re-focuses) the floating video preview window, lazily building
+     * the {@code Stage} on first use. The window is draggable and closable via
+     * the OS chrome; closing it simply stops playback.
+     */
+    private void showVideoWindow() {
+        if (videoStage == null) {
+            videoStage = new Stage();
+            videoStage.setTitle("Preview");
+            javafx.scene.Scene scene = new javafx.scene.Scene(videoPlayer, 520, 360);
+            App.attachThemeStylesheet(scene);
+            App.applyActiveTheme(scene);
+            videoStage.setScene(scene);
+            if (clipTable.getScene() != null
+                && clipTable.getScene().getWindow() instanceof Stage owner) {
+                videoStage.initOwner(owner);
+            }
+            videoStage.setOnCloseRequest(e -> {
+                videoLoadDebounce.stop();
+                videoPlayer.stop();
+            });
+        }
+        if (!videoStage.isShowing()) {
+            videoStage.show();
+        } else {
+            videoStage.toFront();
         }
     }
 
@@ -553,8 +631,46 @@ public class MainController {
     }
 
     private void updateRunEnabled() {
-        runButton.setDisable(footageFolder == null || scriptFile == null
-            || clips.isEmpty() || scenes.isEmpty());
+        boolean notReady = footageFolder == null || scriptFile == null
+            || clips.isEmpty() || scenes.isEmpty();
+        runButton.setDisable(notReady);
+        if (setupRunButton != null) {
+            setupRunButton.setDisable(notReady);
+        }
+    }
+
+    /**
+     * Reflects the currently loaded footage / script in the setup screen's two
+     * drop zones — filling in the status line and flagging a zone "loaded" so
+     * it can highlight.
+     */
+    private void updateSetupZones() {
+        if (footageZoneStatus != null) {
+            boolean loaded = footageFolder != null && !clips.isEmpty();
+            footageZoneStatus.setText(loaded
+                ? footageFolder.getName() + " · " + clips.size()
+                    + (clips.size() == 1 ? " clip" : " clips")
+                : "");
+            setZoneLoaded(footageZone, loaded);
+        }
+        if (scriptZoneStatus != null) {
+            boolean loaded = scriptFile != null && !scenes.isEmpty();
+            scriptZoneStatus.setText(loaded
+                ? scriptFile.getName() + " · " + scenes.size()
+                    + (scenes.size() == 1 ? " scene" : " scenes")
+                : "");
+            setZoneLoaded(scriptZone, loaded);
+        }
+    }
+
+    private static void setZoneLoaded(VBox zone, boolean loaded) {
+        if (zone == null) {
+            return;
+        }
+        zone.getStyleClass().remove("bintro-drop-zone-loaded");
+        if (loaded) {
+            zone.getStyleClass().add("bintro-drop-zone-loaded");
+        }
     }
 
     /**
@@ -573,8 +689,21 @@ public class MainController {
         String whisperProblem = Transcriber.preflightProblem();
         if (whisperProblem != null) {
             statusLabel.setText("Cannot run: " + whisperProblem);
+            if (setupStatusLabel != null) {
+                setupStatusLabel.setText("Cannot run: " + whisperProblem);
+            }
             return;
         }
+
+        // Leave the setup screen (if we're still on it) and cover the
+        // workspace with the loading overlay until analysis finishes.
+        showWorkspace();
+        setLoadingOverlayShown(true);
+        if (setupRunButton != null) {
+            setupRunButton.setDisable(true);
+        }
+        overlayProgressBar.setProgress(0);
+        overlayStatusLabel.setText("Checking AI backend…");
 
         runButton.setDisable(true);
         setExportEnabled(false);
@@ -698,6 +827,8 @@ public class MainController {
                     }
                     statusLabel.setText(status);
                     progressBar.setProgress(progress);
+                    overlayStatusLabel.setText(status);
+                    overlayProgressBar.setProgress(progress);
                 });
             }
         };
@@ -732,7 +863,12 @@ public class MainController {
      * there's anything to export.
      */
     private void finishRun(String problem, int totalClips) {
+        // Reveal the comparison workspace by dropping the loading overlay.
+        setLoadingOverlayShown(false);
         runButton.setDisable(false);
+        if (setupRunButton != null) {
+            setupRunButton.setDisable(false);
+        }
         setCancelVisible(false);
         int done = clipTable.getItems().size();
         setExportEnabled(!clipTable.getItems().isEmpty());
@@ -1116,6 +1252,7 @@ public class MainController {
             }
             pathLabel.setText(p.toString());
         }
+        updateSetupZones();
     }
 
     /**

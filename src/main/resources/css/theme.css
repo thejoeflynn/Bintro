@@ -336,6 +336,133 @@
 .scroll-bar:vertical   { -fx-pref-width:  8px; }
 
 
+/* ───── Setup screen (Light) ───────────────────────────────── */
+.bintro-setup-pane {
+    -fx-background-color: #f2f2f2;
+}
+.bintro-setup-title {
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1a1a1a;
+}
+.bintro-setup-subtitle {
+    -fx-font-size: 12px;
+    -fx-text-fill: #888888;
+}
+.bintro-setup-status {
+    -fx-font-size: 11px;
+    -fx-text-fill: #999999;
+}
+
+.bintro-drop-zone {
+    -fx-background-color: #ffffff;
+    -fx-border-color: #cfcfcf;
+    -fx-border-width: 2;
+    -fx-border-style: dashed;
+    -fx-border-radius: 12;
+    -fx-background-radius: 12;
+    -fx-padding: 30 24 30 24;
+    -fx-min-width: 240;
+    -fx-min-height: 180;
+    -fx-cursor: hand;
+}
+.bintro-drop-zone:hover {
+    -fx-border-color: #1a1a1a;
+    -fx-background-color: #fafafa;
+}
+.bintro-drop-zone-loaded {
+    -fx-border-color: #5aaa6a;
+    -fx-border-style: solid;
+    -fx-background-color: #f4fbf5;
+}
+.bintro-drop-zone-icon {
+    -fx-font-size: 30px;
+}
+.bintro-drop-zone-title {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #333333;
+}
+.bintro-drop-zone-hint {
+    -fx-font-size: 11px;
+    -fx-text-fill: #999999;
+    -fx-text-alignment: center;
+    -fx-wrap-text: true;
+    -fx-max-width: 200;
+}
+.bintro-drop-zone-status {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #3a8a4a;
+    -fx-text-alignment: center;
+}
+
+.bintro-setup-run {
+    -fx-background-color: #1a1a1a;
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-padding: 10 36 10 36;
+    -fx-background-radius: 6;
+    -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.20), 6, 0, 0, 2);
+}
+.bintro-setup-run:hover  { -fx-background-color: #333333; }
+.bintro-setup-run:pressed { -fx-background-color: #000000; }
+.bintro-setup-run:disabled {
+    -fx-opacity: 0.38;
+    -fx-cursor: default;
+    -fx-effect: none;
+}
+
+/* ───── Loading overlay (Light) ────────────────────────────── */
+.bintro-loading-overlay {
+    -fx-background-color: rgba(242, 242, 242, 0.97);
+}
+.bintro-loading-title {
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1a1a1a;
+}
+.bintro-loading-status {
+    -fx-font-size: 12px;
+    -fx-text-fill: #777777;
+}
+
+/* ───── PDF page navigation (Light) ────────────────────────── */
+.pdf-nav-bar {
+    -fx-background-color: #e8e7e3;
+    -fx-border-color: #d4d3cf;
+    -fx-border-width: 0 0 1 0;
+}
+.pdf-page-scroll,
+.pdf-page-scroll > .viewport {
+    -fx-background-color: #e8e7e3;
+}
+.pdf-nav-button {
+    -fx-background-color: #ffffff;
+    -fx-text-fill: #333333;
+    -fx-font-size: 11px;
+    -fx-padding: 4 12 4 12;
+    -fx-background-radius: 4;
+    -fx-border-color: #cccccc;
+    -fx-border-width: 1;
+    -fx-border-radius: 4;
+    -fx-cursor: hand;
+}
+.pdf-nav-button:hover { -fx-background-color: #f0f0f0; -fx-border-color: #999999; }
+.pdf-nav-button:disabled { -fx-opacity: 0.4; -fx-cursor: default; }
+.pdf-page-label {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #555555;
+}
+.pdf-placeholder-label {
+    -fx-text-fill: #999999;
+    -fx-font-size: 12px;
+}
+
+
 /* ───── Dark theme ─────────────────────────────────────────── */
 .theme-dark { -fx-background-color: #1c1c1e; }
 
@@ -637,3 +764,120 @@
 .theme-forest .progress-bar > .bar { -fx-background-color: #4ea860; }
 .theme-forest .pdf-page-viewer,
 .theme-forest .pdf-page-viewer > .viewport { -fx-background-color: #141f18; }
+
+
+/* ───── Feature 27 components — theme overrides ────────────── */
+
+/* Dark */
+.theme-dark .bintro-setup-pane { -fx-background-color: #1c1c1e; }
+.theme-dark .bintro-setup-title { -fx-text-fill: #f0f0f0; }
+.theme-dark .bintro-setup-subtitle { -fx-text-fill: #888888; }
+.theme-dark .bintro-setup-status { -fx-text-fill: #777777; }
+.theme-dark .bintro-drop-zone {
+    -fx-background-color: #2a2a2c;
+    -fx-border-color: #444446;
+}
+.theme-dark .bintro-drop-zone:hover {
+    -fx-background-color: #303032;
+    -fx-border-color: #e8e8e8;
+}
+.theme-dark .bintro-drop-zone-loaded {
+    -fx-background-color: #1e2c20;
+    -fx-border-color: #5aaa6a;
+}
+.theme-dark .bintro-drop-zone-title { -fx-text-fill: #e0e0e0; }
+.theme-dark .bintro-drop-zone-hint  { -fx-text-fill: #888888; }
+.theme-dark .bintro-drop-zone-status { -fx-text-fill: #6ec07e; }
+.theme-dark .bintro-setup-run { -fx-background-color: #e8e8e8; -fx-text-fill: #111111; }
+.theme-dark .bintro-setup-run:hover { -fx-background-color: #ffffff; }
+.theme-dark .bintro-setup-run:pressed { -fx-background-color: #c8c8c8; }
+.theme-dark .bintro-loading-overlay { -fx-background-color: rgba(20, 20, 22, 0.97); }
+.theme-dark .bintro-loading-title { -fx-text-fill: #f0f0f0; }
+.theme-dark .bintro-loading-status { -fx-text-fill: #999999; }
+.theme-dark .pdf-nav-bar { -fx-background-color: #141416; -fx-border-color: #3a3a3c; }
+.theme-dark .pdf-page-scroll,
+.theme-dark .pdf-page-scroll > .viewport { -fx-background-color: #141416; }
+.theme-dark .pdf-nav-button {
+    -fx-background-color: #2a2a2c;
+    -fx-text-fill: #e0e0e0;
+    -fx-border-color: #444446;
+}
+.theme-dark .pdf-nav-button:hover { -fx-background-color: #333335; -fx-border-color: #777777; }
+.theme-dark .pdf-page-label { -fx-text-fill: #aaaaaa; }
+.theme-dark .pdf-placeholder-label { -fx-text-fill: #777777; }
+
+/* Navy */
+.theme-navy .bintro-setup-pane { -fx-background-color: #0f1c30; }
+.theme-navy .bintro-setup-title { -fx-text-fill: #d8e4f4; }
+.theme-navy .bintro-setup-subtitle { -fx-text-fill: #7a90b0; }
+.theme-navy .bintro-setup-status { -fx-text-fill: #5a7090; }
+.theme-navy .bintro-drop-zone {
+    -fx-background-color: #162540;
+    -fx-border-color: #2a4a6a;
+}
+.theme-navy .bintro-drop-zone:hover {
+    -fx-background-color: #1b2c4c;
+    -fx-border-color: #4a8fd4;
+}
+.theme-navy .bintro-drop-zone-loaded {
+    -fx-background-color: #14322a;
+    -fx-border-color: #5aaa6a;
+}
+.theme-navy .bintro-drop-zone-title { -fx-text-fill: #d8e4f4; }
+.theme-navy .bintro-drop-zone-hint  { -fx-text-fill: #7a90b0; }
+.theme-navy .bintro-drop-zone-status { -fx-text-fill: #6ec07e; }
+.theme-navy .bintro-setup-run { -fx-background-color: #4a8fd4; -fx-text-fill: #ffffff; }
+.theme-navy .bintro-setup-run:hover { -fx-background-color: #5b9fe0; }
+.theme-navy .bintro-setup-run:pressed { -fx-background-color: #3a7cba; }
+.theme-navy .bintro-loading-overlay { -fx-background-color: rgba(11, 22, 38, 0.97); }
+.theme-navy .bintro-loading-title { -fx-text-fill: #d8e4f4; }
+.theme-navy .bintro-loading-status { -fx-text-fill: #7a90b0; }
+.theme-navy .pdf-nav-bar { -fx-background-color: #0b1626; -fx-border-color: #253a5a; }
+.theme-navy .pdf-page-scroll,
+.theme-navy .pdf-page-scroll > .viewport { -fx-background-color: #0b1626; }
+.theme-navy .pdf-nav-button {
+    -fx-background-color: #162540;
+    -fx-text-fill: #d8e4f4;
+    -fx-border-color: #2a4a6a;
+}
+.theme-navy .pdf-nav-button:hover { -fx-background-color: #1b2c4c; -fx-border-color: #4a8fd4; }
+.theme-navy .pdf-page-label { -fx-text-fill: #8aa2c4; }
+.theme-navy .pdf-placeholder-label { -fx-text-fill: #5a7090; }
+
+/* Forest */
+.theme-forest .bintro-setup-pane { -fx-background-color: #1a2820; }
+.theme-forest .bintro-setup-title { -fx-text-fill: #d4e8d8; }
+.theme-forest .bintro-setup-subtitle { -fx-text-fill: #7a9a80; }
+.theme-forest .bintro-setup-status { -fx-text-fill: #5a7a60; }
+.theme-forest .bintro-drop-zone {
+    -fx-background-color: #223328;
+    -fx-border-color: #3a5a42;
+}
+.theme-forest .bintro-drop-zone:hover {
+    -fx-background-color: #243c2e;
+    -fx-border-color: #4ea860;
+}
+.theme-forest .bintro-drop-zone-loaded {
+    -fx-background-color: #1e3a26;
+    -fx-border-color: #5cc070;
+}
+.theme-forest .bintro-drop-zone-title { -fx-text-fill: #d4e8d8; }
+.theme-forest .bintro-drop-zone-hint  { -fx-text-fill: #7a9a80; }
+.theme-forest .bintro-drop-zone-status { -fx-text-fill: #7ed092; }
+.theme-forest .bintro-setup-run { -fx-background-color: #4ea860; -fx-text-fill: #ffffff; }
+.theme-forest .bintro-setup-run:hover { -fx-background-color: #5cb86e; }
+.theme-forest .bintro-setup-run:pressed { -fx-background-color: #419252; }
+.theme-forest .bintro-loading-overlay { -fx-background-color: rgba(20, 31, 24, 0.97); }
+.theme-forest .bintro-loading-title { -fx-text-fill: #d4e8d8; }
+.theme-forest .bintro-loading-status { -fx-text-fill: #7a9a80; }
+.theme-forest .pdf-nav-bar { -fx-background-color: #141f18; -fx-border-color: #304838; }
+.theme-forest .pdf-page-scroll,
+.theme-forest .pdf-page-scroll > .viewport { -fx-background-color: #141f18; }
+.theme-forest .pdf-nav-button {
+    -fx-background-color: #223328;
+    -fx-text-fill: #d4e8d8;
+    -fx-border-color: #3a5a42;
+}
+.theme-forest .pdf-nav-button:hover { -fx-background-color: #243c2e; -fx-border-color: #4ea860; }
+.theme-forest .pdf-page-label { -fx-text-fill: #8ab092; }
+.theme-forest .pdf-placeholder-label { -fx-text-fill: #5a7a60; }
