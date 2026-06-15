@@ -182,6 +182,8 @@ Two-phase pipeline controller. Phase 1: scan → transcribe → match → popula
 
 As of feature 27 the center is a `StackPane` (`centerStack`) with three layers: the comparison workspace (`workspaceSplit`), a dedicated **setup screen** (`setupPane` — two click/drop zones for footage + script and a Run button), and a **full-window loading overlay** (`loadingOverlay` with `overlayStatusLabel` + `overlayProgressBar` + Cancel) shown while analysis runs. `showSetup()` / `showWorkspace()` / `setLoadingOverlayShown()` drive the transitions; the toolbar is hidden on the setup screen. View → "Edit Footage / Script…" (`onShowSetup`) returns to the setup screen. The setup zones reuse the existing `onSelectFootage` / `onSelectScript` handlers and window-level drag-and-drop; `updateSetupZones()` reflects loaded state.
 
+As of feature 29 the workspace left column is a vertical `SplitPane` (`leftVerticalSplit`): the footage table on top and a docked video preview (`videoSlot`) below it (bottom-left). The slot is collapsed (divider at 1.0) until a clip row is selected, then opens to `VIDEO_DIVIDER_OPEN`; the floating pop-out window from feature 27 was removed.
+
 ### `ui/WelcomeController.java`
 Dark welcome screen (#111111 background), logo image, "Footage Organizer" subtitle, primary + ghost buttons. "New Project" opens main window.
 
@@ -195,10 +197,10 @@ Renders FDX scenes as HTML with screenplay formatting (scene headings, action, c
 Java object exposed to WebView JS via `window.bintro`. Has `selectClip(String filename)` called from JS gutter bar clicks.
 
 ### `ui/PdfPageViewer.java`
-Extends `BorderPane`. Shows **one page at a time, scaled to fit the viewport** like macOS Preview's "fit page" (feature 28): top nav bar with Prev / Next buttons and a `N / total` page counter; the center is a custom `Region` (`PageCanvas`) that, on every resize, fits the rendered page image into the available space preserving aspect ratio and centred (letter-boxed), so the whole page is always visible — no clipping, no manual zoom. Pages render at `RENDER_SCALE = 2.0f` for crisp downscaling and are cached; only the current page renders. Gutter clip bars (JavaFX `Rectangle` shapes) overlay the page's left edge and are positioned as **fractions of the displayed page** (Y values from `ScenePositionIndex` are PDF points, top-down), so they track the page at any fit scale. `scrollToScene(n)` jumps to the page containing that scene (drives jump-to-scene from clip selection). Public API (`loadPdf`, `setPositionIndex`, `updateGutterBars`, `scrollToScene`, `setOnClipSelected`, `dispose`) is unchanged.
+Extends `BorderPane`. Shows **one page at a time, scaled to fit the viewport** like macOS Preview's "fit page": top nav bar with Prev / Next buttons, a `N / total` page counter, and **zoom controls** (− / zoom % / + / Fit, feature 29). The center is a `ScrollPane` whose content is a centred `StackPane` wrapping the page; on every resize/zoom the page is sized to `fitScale × zoom` where `fitScale` fits the page into the viewport and `zoom == 1.0` is "fit". Zooming past 1.0 makes the page larger than the viewport and the ScrollPane reveals scrollbars (`MIN_ZOOM = 0.5`, `MAX_ZOOM = 4.0`, `ZOOM_STEP = 1.25`). Pages render at `RENDER_SCALE = 2.0f` for crisp downscaling and are cached; only the current page renders. Gutter clip bars (JavaFX `Rectangle` shapes) overlay the page's left edge and are positioned as **fractions of the displayed page** (Y values from `ScenePositionIndex` are PDF points, top-down), so they track the page at any zoom. `scrollToScene(n)` jumps to the page containing that scene. Public API (`loadPdf`, `setPositionIndex`, `updateGutterBars`, `scrollToScene`, `setOnClipSelected`, `dispose`) is unchanged.
 
 ### `ui/VideoPlayerPanel.java`
-JavaFX VBox with `MediaView`, play/pause button, scrub `Slider`, timecode `Label` (HH:MM:SS:FF at 24fps), volume `Slider`. Black background. Handles `MediaException` for unsupported formats (MXF, R3D, ProRes) with friendly fallback message. As of feature 27 it is the **root of a floating, draggable, closable `Stage`** (`videoStage`, built lazily in MainController) that opens when a clip row is selected — it is no longer docked at the bottom of the main window. Closing the window stops playback; selecting another clip re-opens it.
+JavaFX VBox with `MediaView`, play/pause button, scrub `Slider`, timecode `Label` (HH:MM:SS:FF at 24fps), volume `Slider`. Black background. Handles `MediaException` for unsupported formats (MXF, R3D, ProRes) with friendly fallback message. As of feature 29 it is **docked below the footage table** (bottom-left of the workspace) in `videoSlot`, inside the `leftVerticalSplit` vertical split. Hidden/collapsed until a clip row is selected; selecting a clip opens the split and loads the clip (debounced). (Feature 27's floating pop-out window was removed.)
 
 ## Theming
 
@@ -285,6 +287,7 @@ All features were built by pasting prompts from `prompts/` into Claude Code sess
 | feature-26-operation-health.md | Workflow smoothness: cancel/incremental runs, background scan/parse, theme coverage+persistence, export flow, robustness | Done |
 | feature-27-setup-screen-floating-video-paged-pdf.md | Dedicated setup screen + full-window loading overlay, floating pop-out video player, one-page-at-a-time PDF with jump-to-scene | Done |
 | feature-28-pdf-fit-to-window.md | PDF page fits the viewport (Preview-style "fit page"); gutter bars scale with the page | Done |
+| feature-29-dock-video-script-zoom.md | Dock video preview below the footage table (bottom-left); add zoom in/out/fit controls to the script PDF view | Done |
 
 ## Next Feature
 

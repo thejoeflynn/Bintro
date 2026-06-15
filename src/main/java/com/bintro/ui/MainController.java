@@ -127,6 +127,8 @@ public class MainController {
     @FXML private HBox toolbar;
     @FXML private StackPane centerStack;
     @FXML private SplitPane workspaceSplit;
+    @FXML private SplitPane leftVerticalSplit;
+    @FXML private StackPane videoSlot;
     @FXML private TabPane rightTabPane;
     @FXML private Tab transcriptTab;
     @FXML private javafx.scene.control.MenuItem editInputsMenuItem;
@@ -146,10 +148,10 @@ public class MainController {
     @FXML private ProgressBar overlayProgressBar;
     @FXML private Button overlayCancelButton;
 
-    /** Floating, draggable, closable video preview window. */
-    private Stage videoStage;
+    /** Divider position when the video preview opens from collapsed. */
+    private static final double VIDEO_DIVIDER_OPEN = 0.62;
 
-    /** In-app video preview, hosted in {@link #videoStage}. */
+    /** Docked video preview, hosted in {@link #videoSlot} below the footage table. */
     private VideoPlayerPanel videoPlayer;
 
     /** Created lazily when the user first opens a PDF script. */
@@ -190,18 +192,43 @@ public class MainController {
             scrollScriptTo(newVm.sceneNumber());
         });
 
-        // Video preview lives in a separate floating window, opened when the
-        // user selects a clip row. The debounce means only the selection the
-        // user actually settles on constructs a MediaPlayer.
+        // Video preview is docked below the footage table (bottom-left of the
+        // workspace). Collapsed (divider pushed to 1.0) until the user picks a
+        // clip row; while open the user can drag the divider to resize it. The
+        // debounce means only the selection the user settles on constructs a
+        // MediaPlayer.
         videoPlayer = new VideoPlayerPanel();
+        videoPlayer.setVisible(false);
+        videoPlayer.setManaged(false);
+        if (videoSlot != null) {
+            videoSlot.getChildren().add(videoPlayer);
+        }
+        if (leftVerticalSplit != null) {
+            leftVerticalSplit.setDividerPosition(0, 1.0);
+        }
         clipTable.getSelectionModel().selectedItemProperty().addListener(
             (obs, oldVm, newVm) -> {
                 if (newVm == null) {
                     videoLoadDebounce.stop();
                     videoPlayer.stop();
+                    videoPlayer.setVisible(false);
+                    videoPlayer.setManaged(false);
+                    if (leftVerticalSplit != null) {
+                        leftVerticalSplit.setDividerPosition(0, 1.0);
+                        leftVerticalSplit.layout();
+                    }
                     return;
                 }
-                showVideoWindow();
+                if (oldVm == null && leftVerticalSplit != null) {
+                    // Opening from collapsed — restore the default split.
+                    // Re-selecting while open keeps the user's dragged size.
+                    leftVerticalSplit.setDividerPosition(0, VIDEO_DIVIDER_OPEN);
+                }
+                videoPlayer.setVisible(true);
+                videoPlayer.setManaged(true);
+                if (leftVerticalSplit != null) {
+                    leftVerticalSplit.layout();
+                }
                 videoLoadDebounce.setOnFinished(e -> videoPlayer.load(newVm.clip()));
                 videoLoadDebounce.playFromStart();
             });
@@ -243,10 +270,6 @@ public class MainController {
         }
         if (videoPlayer != null) {
             videoPlayer.dispose();
-        }
-        if (videoStage != null) {
-            videoStage.close();
-            videoStage = null;
         }
     }
 
@@ -298,35 +321,6 @@ public class MainController {
             return;
         }
         showSetup();
-    }
-
-    /**
-     * Opens (or re-focuses) the floating video preview window, lazily building
-     * the {@code Stage} on first use. The window is draggable and closable via
-     * the OS chrome; closing it simply stops playback.
-     */
-    private void showVideoWindow() {
-        if (videoStage == null) {
-            videoStage = new Stage();
-            videoStage.setTitle("Preview");
-            javafx.scene.Scene scene = new javafx.scene.Scene(videoPlayer, 520, 360);
-            App.attachThemeStylesheet(scene);
-            App.applyActiveTheme(scene);
-            videoStage.setScene(scene);
-            if (clipTable.getScene() != null
-                && clipTable.getScene().getWindow() instanceof Stage owner) {
-                videoStage.initOwner(owner);
-            }
-            videoStage.setOnCloseRequest(e -> {
-                videoLoadDebounce.stop();
-                videoPlayer.stop();
-            });
-        }
-        if (!videoStage.isShowing()) {
-            videoStage.show();
-        } else {
-            videoStage.toFront();
-        }
     }
 
     private void setupClipTable() {

@@ -98,26 +98,32 @@
                 <!-- Layer 1 (bottom): the comparison workspace. -->
                 <SplitPane fx:id="workspaceSplit" dividerPositions="0.55">
                     <items>
-                        <VBox spacing="0">
-                            <children>
-                                <HBox alignment="CENTER_LEFT" styleClass="bintro-footage-header">
-                                    <Label text="FOOTAGE" styleClass="bintro-footage-header-label"/>
-                                    <Region HBox.hgrow="ALWAYS"/>
-                                    <Label fx:id="footageCountLabel" text="" styleClass="bintro-footage-count"/>
-                                </HBox>
-                                <TableView fx:id="clipTable" editable="true"
-                                           styleClass="bintro-clip-table" VBox.vgrow="ALWAYS">
-                                    <columns>
-                                        <TableColumn fx:id="clipCol" text="Clip" prefWidth="180"/>
-                                        <TableColumn fx:id="exportNameCol" text="Export Name" prefWidth="120"/>
-                                        <TableColumn fx:id="transcriptCol" text="Transcript" prefWidth="240"/>
-                                        <TableColumn fx:id="typeCol" text="Type" prefWidth="80"/>
-                                        <TableColumn fx:id="sceneNumberCol" text="Scene #" prefWidth="80"/>
-                                        <TableColumn fx:id="sceneHeadingCol" text="Scene Heading" prefWidth="220"/>
-                                    </columns>
-                                </TableView>
-                            </children>
-                        </VBox>
+                        <!-- Left column: footage table on top, docked video preview below. -->
+                        <SplitPane fx:id="leftVerticalSplit" orientation="VERTICAL" dividerPositions="0.65">
+                            <items>
+                                <VBox spacing="0">
+                                    <children>
+                                        <HBox alignment="CENTER_LEFT" styleClass="bintro-footage-header">
+                                            <Label text="FOOTAGE" styleClass="bintro-footage-header-label"/>
+                                            <Region HBox.hgrow="ALWAYS"/>
+                                            <Label fx:id="footageCountLabel" text="" styleClass="bintro-footage-count"/>
+                                        </HBox>
+                                        <TableView fx:id="clipTable" editable="true"
+                                                   styleClass="bintro-clip-table" VBox.vgrow="ALWAYS">
+                                            <columns>
+                                                <TableColumn fx:id="clipCol" text="Clip" prefWidth="180"/>
+                                                <TableColumn fx:id="exportNameCol" text="Export Name" prefWidth="120"/>
+                                                <TableColumn fx:id="transcriptCol" text="Transcript" prefWidth="240"/>
+                                                <TableColumn fx:id="typeCol" text="Type" prefWidth="80"/>
+                                                <TableColumn fx:id="sceneNumberCol" text="Scene #" prefWidth="80"/>
+                                                <TableColumn fx:id="sceneHeadingCol" text="Scene Heading" prefWidth="220"/>
+                                            </columns>
+                                        </TableView>
+                                    </children>
+                                </VBox>
+                                <StackPane fx:id="videoSlot" minHeight="0"/>
+                            </items>
+                        </SplitPane>
                         <TabPane fx:id="rightTabPane" tabClosingPolicy="UNAVAILABLE" styleClass="bintro-tab-pane">
                             <tabs>
                                 <Tab text="Scenes">
