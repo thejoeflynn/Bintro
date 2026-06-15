@@ -195,7 +195,7 @@ Renders FDX scenes as HTML with screenplay formatting (scene headings, action, c
 Java object exposed to WebView JS via `window.bintro`. Has `selectClip(String filename)` called from JS gutter bar clicks.
 
 ### `ui/PdfPageViewer.java`
-Extends `BorderPane`. Shows **one page at a time** (feature 27): top nav bar with Prev / Next buttons and a `N / total` page counter; center is the single rendered page plus its per-page gutter inside a `ScrollPane`. Each page is its own coordinate space, so gutter bars (JavaFX `Rectangle` shapes positioned via `ScenePositionIndex`) only draw for the visible page — this fixes the cross-page drift of the old continuous-scroll layout. Pages render on demand on a single-thread pool and are cached (`RENDER_SCALE = 1.5f`). `scrollToScene(n)` jumps to the page containing that scene (drives jump-to-scene from clip selection). Public API (`loadPdf`, `setPositionIndex`, `updateGutterBars`, `scrollToScene`, `setOnClipSelected`, `dispose`) is unchanged from the previous version.
+Extends `BorderPane`. Shows **one page at a time, scaled to fit the viewport** like macOS Preview's "fit page" (feature 28): top nav bar with Prev / Next buttons and a `N / total` page counter; the center is a custom `Region` (`PageCanvas`) that, on every resize, fits the rendered page image into the available space preserving aspect ratio and centred (letter-boxed), so the whole page is always visible — no clipping, no manual zoom. Pages render at `RENDER_SCALE = 2.0f` for crisp downscaling and are cached; only the current page renders. Gutter clip bars (JavaFX `Rectangle` shapes) overlay the page's left edge and are positioned as **fractions of the displayed page** (Y values from `ScenePositionIndex` are PDF points, top-down), so they track the page at any fit scale. `scrollToScene(n)` jumps to the page containing that scene (drives jump-to-scene from clip selection). Public API (`loadPdf`, `setPositionIndex`, `updateGutterBars`, `scrollToScene`, `setOnClipSelected`, `dispose`) is unchanged.
 
 ### `ui/VideoPlayerPanel.java`
 JavaFX VBox with `MediaView`, play/pause button, scrub `Slider`, timecode `Label` (HH:MM:SS:FF at 24fps), volume `Slider`. Black background. Handles `MediaException` for unsupported formats (MXF, R3D, ProRes) with friendly fallback message. As of feature 27 it is the **root of a floating, draggable, closable `Stage`** (`videoStage`, built lazily in MainController) that opens when a clip row is selected — it is no longer docked at the bottom of the main window. Closing the window stops playback; selecting another clip re-opens it.
@@ -284,6 +284,7 @@ All features were built by pasting prompts from `prompts/` into Claude Code sess
 | feature-25-transcript-drag-scrollbars.md | Transcript tab, PDF lazy-render fix, scrollbars, drag-and-drop | Done |
 | feature-26-operation-health.md | Workflow smoothness: cancel/incremental runs, background scan/parse, theme coverage+persistence, export flow, robustness | Done |
 | feature-27-setup-screen-floating-video-paged-pdf.md | Dedicated setup screen + full-window loading overlay, floating pop-out video player, one-page-at-a-time PDF with jump-to-scene | Done |
+| feature-28-pdf-fit-to-window.md | PDF page fits the viewport (Preview-style "fit page"); gutter bars scale with the page | Done |
 
 ## Next Feature
 

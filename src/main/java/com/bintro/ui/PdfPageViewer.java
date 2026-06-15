@@ -8,13 +8,14 @@ import com.bintro.parser.ScenePositionIndex.ScenePosition;
 
 import javafx.application.Platform;
 import javafx.embed.swing.SwingFXUtils;
+import javafx.geometry.HPos;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.geometry.VPos;
 import javafx.scene.Cursor;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -23,7 +24,6 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
-import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 import org.apache.pdfbox.Loader;
@@ -33,6 +33,7 @@ import org.apache.pdfbox.rendering.PDFRenderer;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,17 +43,19 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 
 /**
- * Script-tab viewer for PDF screenplays. Shows <b>one page at a time</b> with
- * Prev / Next navigation and a page counter, plus a gutter column of clip-bar
- * indicators aligned to each scene's position on the visible page.
+ * Script-tab viewer for PDF screenplays. Shows <b>one page at a time</b>, each
+ * scaled to <b>fit the available space</b> (whole page visible, centred,
+ * letter-boxed) the way macOS Preview's "fit page" does — with Prev / Next
+ * navigation and a page counter.
  *
- * <h2>Why pages instead of a continuous scroll</h2>
- * The previous lazy continuous-scroll layout positioned gutter bars over one
- * tall stacked strip using cross-page pixel coordinates. Lazy page rendering
- * and absolute bar placement fought over that shared coordinate space, which
- * made bars drift and pages render unpredictably. Treating each page as its
- * own coordinate space removes the whole class of bug: only the current page
- * renders, and its gutter bars are placed against that single page's height.
+ * <h2>Why fit-to-window</h2>
+ * Earlier versions pinned each page to its rendered pixel size, so a page
+ * rendered above 1× overflowed the viewport and you could never see the whole
+ * thing at once. The page now renders at a crisp scale for quality but is
+ * <em>displayed</em> at whatever scale fits the current viewport, recomputed on
+ * every resize. Because each page is its own coordinate space, the gutter clip
+ * bars are positioned as fractions of the displayed page and therefore track
+ * the page at any zoom.
  *
  * <h2>Threading</h2>
  * <ul>
@@ -70,11 +73,13 @@ import java.util.function.Consumer;
  */
 public class PdfPageViewer extends BorderPane {
 
-    /** Render scale relative to the PDF's native 72 DPI. 1.0 ≈ on-screen 1:1. */
-    private static final float RENDER_SCALE = 1.5f;
-    private static final int BAR_WIDTH = 10;
+    /** Render scale relative to the PDF's native 72 DPI — for crisp downscaling. */
+    private static final float RENDER_SCALE = 2.0f;
+    private static final int BAR_WIDTH = 9;
     private static final int BAR_COL_GAP = 2;
-    private static final double BAR_OPACITY = 0.8;
+    private static final double BAR_OPACITY = 0.85;
+    /** Breathing room around the fitted page, in display px. */
+    private static final double PAGE_MARGIN = 14;
 
     /** Bar palette mirrored from theme.css's `-clip-N` custom properties. */
     private static final String[] CLIP_COLORS = {
@@ -89,21 +94,14 @@ public class PdfPageViewer extends BorderPane {
     private final ProgressIndicator renderSpinner = new ProgressIndicator();
 
     // ── Page surface ───────────────────────────────────────────────────
-    /** Holds the rendered page image (or its loading placeholder). */
-    private final StackPane pageHost = new StackPane();
     private final ImageView pageView = new ImageView();
-    private final Label placeholderLabel = new Label("");
-    /** Gutter column for the current page's clip bars. */
     private final Pane gutterPane = new Pane();
-    /** Centred wrapper so a narrow page doesn't hug the left edge. */
-    private final HBox pageRow = new HBox(8);
-    private final ScrollPane pageScroll = new ScrollPane();
+    private final Label placeholderLabel = new Label("");
+    private final PageCanvas canvas = new PageCanvas();
 
     // ── Document state ─────────────────────────────────────────────────
-    /** PDF native page heights in points — to map index Y coords to pixels. */
-    private final List<Double> pageHeightsPoints = new java.util.ArrayList<>();
-    private final List<Double> pageWidthsPx = new java.util.ArrayList<>();
-    private final List<Double> pageHeightsPx = new java.util.ArrayList<>();
+    /** PDF native page heights in points — to map index Y coords to fractions. */
+    private final List<Double> pageHeightsPoints = new ArrayList<>();
     /** Rendered-image cache keyed by page index. */
     private final Map<Integer, Image> imageCache = new HashMap<>();
     /** Scene number → page index, populated by {@link #updateGutterBars}. */
@@ -151,24 +149,16 @@ public class PdfPageViewer extends BorderPane {
         navBar.getStyleClass().add("pdf-nav-bar");
         setTop(navBar);
 
-        // ── Center: the single page + its gutter, inside a scroll pane so a
-        // tall page can still be panned vertically. ──
+        // ── Center: the fit-to-window page canvas ──
         pageView.setPreserveRatio(true);
+        pageView.setSmooth(true);
         placeholderLabel.getStyleClass().add("pdf-placeholder-label");
-        pageHost.getChildren().addAll(pageView, placeholderLabel);
-        pageHost.getStyleClass().add("pdf-page-host");
+        gutterPane.setMouseTransparent(false);
+        gutterPane.setPickOnBounds(false);
 
-        gutterPane.setMinWidth(BAR_WIDTH + BAR_COL_GAP);
-
-        pageRow.setAlignment(Pos.TOP_CENTER);
-        pageRow.setPadding(new Insets(12));
-        pageRow.getChildren().addAll(gutterPane, pageHost);
-
-        pageScroll.setContent(pageRow);
-        pageScroll.setFitToWidth(true);
-        pageScroll.setPannable(true);
-        pageScroll.getStyleClass().add("pdf-page-scroll");
-        setCenter(pageScroll);
+        canvas.getStyleClass().add("pdf-page-canvas");
+        canvas.getChildren().addAll(pageView, gutterPane, placeholderLabel);
+        setCenter(canvas);
 
         updateNavState();
     }
@@ -187,12 +177,10 @@ public class PdfPageViewer extends BorderPane {
     }
 
     /**
-     * Opens the PDF, captures per-page dimensions, and shows the first page.
-     * May be called from a background thread.
+     * Opens the PDF, captures per-page heights, and shows the first page. May
+     * be called from a background thread.
      */
     public synchronized void loadPdf(File pdfFile) throws IOException {
-        // Cancel any in-flight renders from a previous PDF and re-create the
-        // pool so future submissions aren't rejected.
         renderPool.shutdownNow();
         renderPool = newRenderPool();
         closeOpenDoc();
@@ -204,21 +192,15 @@ public class PdfPageViewer extends BorderPane {
         this.renderer = new PDFRenderer(doc);
 
         int count = doc.getNumberOfPages();
-        // dims columns: [widthPx, heightPx, heightPt].
-        double[][] dims = new double[count][3];
+        double[] heightsPt = new double[count];
         for (int i = 0; i < count; i++) {
-            var mb = doc.getPage(i).getMediaBox();
-            dims[i][0] = mb.getWidth() * RENDER_SCALE;
-            dims[i][1] = mb.getHeight() * RENDER_SCALE;
-            dims[i][2] = mb.getHeight();
+            heightsPt[i] = doc.getPage(i).getMediaBox().getHeight();
         }
 
         Platform.runLater(() -> {
             pageCount = count;
-            for (double[] dim : dims) {
-                pageWidthsPx.add(dim[0]);
-                pageHeightsPx.add(dim[1]);
-                pageHeightsPoints.add(dim[2]);
+            for (double hpt : heightsPt) {
+                pageHeightsPoints.add(hpt);
             }
             currentPage = 0;
             showPage(0);
@@ -227,19 +209,17 @@ public class PdfPageViewer extends BorderPane {
 
     /**
      * Backwards-compatible overload. The {@code scale} argument is ignored —
-     * the viewer now uses {@link #RENDER_SCALE} uniformly.
+     * the viewer renders at {@link #RENDER_SCALE} and displays fit-to-window.
      */
     public void loadPdf(File pdfFile, float ignored) throws IOException {
         loadPdf(pdfFile);
     }
 
-    /** Should only be called from FX thread. */
+    /** FX thread only. */
     private void clearAllState() {
         pageView.setImage(null);
         gutterPane.getChildren().clear();
         pageHeightsPoints.clear();
-        pageWidthsPx.clear();
-        pageHeightsPx.clear();
         imageCache.clear();
         sceneToPage.clear();
         currentScenes = List.of();
@@ -248,12 +228,12 @@ public class PdfPageViewer extends BorderPane {
         pageCount = 0;
         currentPage = 0;
         updateNavState();
+        canvas.requestLayout();
     }
 
     /**
-     * Switches to {@code pageIdx} (clamped), sizes the page surface, draws the
-     * cached image (or renders it on demand), and repaints the gutter bars for
-     * that page.
+     * Switches to {@code pageIdx} (clamped), drawing its cached image or
+     * rendering it on demand, then re-laying out so it fits the viewport.
      */
     private void showPage(int pageIdx) {
         if (pageCount <= 0) {
@@ -261,16 +241,6 @@ public class PdfPageViewer extends BorderPane {
         }
         int idx = Math.max(0, Math.min(pageCount - 1, pageIdx));
         currentPage = idx;
-
-        double w = pageWidthsPx.get(idx);
-        double h = pageHeightsPx.get(idx);
-        pageHost.setPrefSize(w, h);
-        pageHost.setMinSize(w, h);
-        pageHost.setMaxSize(w, h);
-        pageView.setFitWidth(w);
-        gutterPane.setMinHeight(h);
-        gutterPane.setPrefHeight(h);
-        gutterPane.setMaxHeight(h);
 
         Image cached = imageCache.get(idx);
         if (cached != null) {
@@ -283,10 +253,8 @@ public class PdfPageViewer extends BorderPane {
             renderSpinner.setVisible(true);
             submitRender(idx);
         }
-
-        pageScroll.setVvalue(0);
-        drawGutterForCurrentPage();
         updateNavState();
+        canvas.requestLayout();
     }
 
     private void updateNavState() {
@@ -307,8 +275,7 @@ public class PdfPageViewer extends BorderPane {
         try {
             pool.submit(() -> renderPage(pageIdx, r));
         } catch (RejectedExecutionException e) {
-            // Pool was shut down between check and submit; ignore — a later
-            // page flip will re-submit.
+            // Pool shut down between check and submit; a later flip re-submits.
         }
     }
 
@@ -339,6 +306,7 @@ public class PdfPageViewer extends BorderPane {
             pageView.setImage(image);
             placeholderLabel.setText("");
             renderSpinner.setVisible(false);
+            canvas.requestLayout();
         }
     }
 
@@ -361,66 +329,22 @@ public class PdfPageViewer extends BorderPane {
         currentByScene = byScene == null ? Map.of() : byScene;
 
         sceneToPage.clear();
-        if (pageCount <= 0 || currentScenes.isEmpty()) {
-            gutterPane.getChildren().clear();
-            return;
-        }
-
-        // Pre-compute scene → page (used by scrollToScene). Indexed scenes get
-        // the real heading page; un-indexed scenes use the uniform heuristic.
-        int totalScenes = currentScenes.size();
-        for (int si = 0; si < currentScenes.size(); si++) {
-            Scene scene = currentScenes.get(si);
-            int pageNum = uniformPageFor(si, totalScenes, pageCount);
-            if (positionIndex != null) {
-                ScenePosition pos = positionIndex.get(scene.sceneNumber());
-                if (pos != null && pos.headingPage() >= 0 && pos.headingPage() < pageCount) {
-                    pageNum = pos.headingPage();
+        if (pageCount > 0 && !currentScenes.isEmpty()) {
+            int totalScenes = currentScenes.size();
+            for (int si = 0; si < currentScenes.size(); si++) {
+                Scene scene = currentScenes.get(si);
+                int pageNum = uniformPageFor(si, totalScenes, pageCount);
+                if (positionIndex != null) {
+                    ScenePosition pos = positionIndex.get(scene.sceneNumber());
+                    if (pos != null && pos.headingPage() >= 0
+                        && pos.headingPage() < pageCount) {
+                        pageNum = pos.headingPage();
+                    }
                 }
-            }
-            sceneToPage.put(scene.sceneNumber(), pageNum);
-        }
-
-        drawGutterForCurrentPage();
-    }
-
-    /**
-     * Draws only the bars that intersect {@link #currentPage}. A clip whose
-     * scene spans multiple pages contributes a segment on each page it covers.
-     */
-    private void drawGutterForCurrentPage() {
-        gutterPane.getChildren().clear();
-        if (pageCount <= 0 || currentScenes.isEmpty()) {
-            return;
-        }
-        for (Scene scene : currentScenes) {
-            List<ClipMatchViewModel> sceneClips = currentByScene.getOrDefault(
-                scene.sceneNumber(), List.of());
-            if (sceneClips.isEmpty()) {
-                continue;
-            }
-            for (int clipIdx = 0; clipIdx < sceneClips.size(); clipIdx++) {
-                ClipMatchViewModel vm = sceneClips.get(clipIdx);
-                BarRange range = resolveBarRange(scene, vm, currentScenes);
-                if (range == null) {
-                    continue;
-                }
-                if (currentPage < range.startPage() || currentPage > range.endPage()) {
-                    continue;
-                }
-                double pageHeightPx = pageHeightsPx.get(currentPage);
-                double segStart = currentPage == range.startPage() ? range.startYPx() : 0.0;
-                double segEnd = currentPage == range.endPage() ? range.endYPx() : pageHeightPx;
-                segStart = Math.max(0.0, Math.min(pageHeightPx, segStart));
-                segEnd = Math.max(0.0, Math.min(pageHeightPx, segEnd));
-                double segHeight = Math.max(8.0, segEnd - segStart);
-
-                Rectangle bar = buildBar(vm, clipIdx, segHeight);
-                bar.setLayoutX(clipIdx * (BAR_WIDTH + BAR_COL_GAP));
-                bar.setLayoutY(segStart);
-                gutterPane.getChildren().add(bar);
+                sceneToPage.put(scene.sceneNumber(), pageNum);
             }
         }
+        canvas.requestLayout();
     }
 
     private int uniformPageFor(int sceneIdx, int totalScenes, int totalPages) {
@@ -431,9 +355,9 @@ public class PdfPageViewer extends BorderPane {
     }
 
     /**
-     * Resolves a clip's bar coverage as a page+Y rectangle in <em>pixel</em>
-     * coordinates. Tries the position index first, then the scene's full
-     * extent, and finally a uniform per-page slot if no index is available.
+     * Resolves a clip's bar coverage as a page+Y rectangle in PDF <em>points</em>
+     * (top-down). Tries the position index first, then the scene's full extent,
+     * and finally a uniform per-page slot if no index is available.
      */
     private BarRange resolveBarRange(Scene scene, ClipMatchViewModel vm, List<Scene> scenes) {
         if (positionIndex != null) {
@@ -443,31 +367,16 @@ public class PdfPageViewer extends BorderPane {
                     float[] span = positionIndex.findTranscriptSpan(
                         scene.sceneNumber(), vm.transcript());
                     if (span != null) {
-                        return barRangeFromPoints((int) span[0], span[1],
-                            (int) span[2], span[3]);
+                        return new BarRange(clampPage((int) span[0]), span[1],
+                            clampPage((int) span[2]), span[3]);
                     }
                 }
                 LinePosition last = pos.lines().get(pos.lines().size() - 1);
-                return barRangeFromPoints(pos.headingPage(), pos.headingY(),
-                    last.page(), last.y());
+                return new BarRange(clampPage(pos.headingPage()), pos.headingY(),
+                    clampPage(last.page()), last.y());
             }
         }
         return heuristicBarRange(scene, scenes);
-    }
-
-    /** Converts a PDF-points (page, Y) range into pixel coordinates. */
-    private BarRange barRangeFromPoints(int startPage, float startYPt,
-                                        int endPage, float endYPt) {
-        int sp = clampPage(startPage);
-        int ep = clampPage(endPage);
-        if (sp > ep) {
-            int swap = sp;
-            sp = ep;
-            ep = swap;
-        }
-        double startYPx = startYPt * RENDER_SCALE;
-        double endYPx = endYPt * RENDER_SCALE;
-        return new BarRange(sp, startYPx, ep, endYPx);
     }
 
     private int clampPage(int p) {
@@ -481,8 +390,8 @@ public class PdfPageViewer extends BorderPane {
     }
 
     /**
-     * Heuristic fallback: one bar slot per scene per page, equal slot heights.
-     * Used when the position index isn't available or lacks the scene.
+     * Heuristic fallback (points): one bar slot per scene per page, equal slot
+     * heights. Used when the position index isn't available or lacks the scene.
      */
     private BarRange heuristicBarRange(Scene scene, List<Scene> scenes) {
         int totalScenes = scenes.size();
@@ -511,14 +420,22 @@ public class PdfPageViewer extends BorderPane {
             }
         }
         scenesOnPage = Math.max(1, scenesOnPage);
-        double pageHeightPx = pageHeightsPx.get(pageIdx);
-        double slotHeight = pageHeightPx / scenesOnPage;
+        double pageHpt = pageHeightPt(pageIdx);
+        double slotHeight = pageHpt / scenesOnPage;
         double yTop = slotIdx * slotHeight;
-        return new BarRange(pageIdx, yTop, pageIdx, yTop + slotHeight);
+        return new BarRange(pageIdx, (float) yTop, pageIdx, (float) (yTop + slotHeight));
     }
 
-    /** Inclusive page range with pixel Y bounds. */
-    private record BarRange(int startPage, double startYPx, int endPage, double endYPx) {
+    private double pageHeightPt(int pageIdx) {
+        if (pageIdx < 0 || pageIdx >= pageHeightsPoints.size()) {
+            return 792.0; // US Letter fallback
+        }
+        Double h = pageHeightsPoints.get(pageIdx);
+        return h == null || h <= 0 ? 792.0 : h;
+    }
+
+    /** Inclusive page range with Y bounds in PDF points (top-down). */
+    private record BarRange(int startPage, float startYpt, int endPage, float endYpt) {
     }
 
     private Rectangle buildBar(ClipMatchViewModel vm, int clipIdx, double height) {
@@ -554,8 +471,7 @@ public class PdfPageViewer extends BorderPane {
             return;
         }
         Integer pageBoxed = sceneToPage.get(sceneNumber);
-        int page = pageBoxed == null ? 0 : pageBoxed;
-        showPage(page);
+        showPage(pageBoxed == null ? 0 : pageBoxed);
     }
 
     /**
@@ -576,6 +492,103 @@ public class PdfPageViewer extends BorderPane {
                 doc.close();
             } catch (IOException ignored) {
                 // Best-effort during teardown.
+            }
+        }
+    }
+
+    /**
+     * Center region that fits the current page image into the available space
+     * (preserving aspect ratio, centred) and overlays the gutter bars for the
+     * visible page. Re-runs on every resize, so the page always shows whole —
+     * no manual zoom, no clipping.
+     */
+    private final class PageCanvas extends Region {
+        @Override
+        protected void layoutChildren() {
+            double w = getWidth();
+            double h = getHeight();
+
+            Image img = pageView.getImage();
+            if (img == null || pageCount <= 0) {
+                gutterPane.getChildren().clear();
+                gutterPane.setVisible(false);
+                pageView.setVisible(false);
+                placeholderLabel.setVisible(true);
+                layoutInArea(placeholderLabel, 0, 0, w, h, 0, HPos.CENTER, VPos.CENTER);
+                return;
+            }
+
+            placeholderLabel.setVisible(false);
+            pageView.setVisible(true);
+            gutterPane.setVisible(true);
+
+            double iw = img.getWidth();
+            double ih = img.getHeight();
+            double availW = Math.max(1, w - 2 * PAGE_MARGIN);
+            double availH = Math.max(1, h - 2 * PAGE_MARGIN);
+            double scale = Math.min(availW / iw, availH / ih);
+            if (!(scale > 0) || Double.isInfinite(scale)) {
+                scale = 1;
+            }
+            double dw = iw * scale;
+            double dh = ih * scale;
+            double x = Math.round((w - dw) / 2);
+            double y = Math.round((h - dh) / 2);
+
+            pageView.setFitWidth(dw);
+            pageView.setFitHeight(dh);
+            pageView.setLayoutX(x);
+            pageView.setLayoutY(y);
+
+            // The gutter overlays the page's left edge and shares its rect, so
+            // bar Y positions are simple fractions of the displayed height.
+            gutterPane.setLayoutX(x);
+            gutterPane.setLayoutY(y);
+            gutterPane.resize(dw, dh);
+            drawBars(dh);
+        }
+
+        /** Rebuilds the visible page's clip bars at the current display scale. */
+        private void drawBars(double displayedHeightPx) {
+            gutterPane.getChildren().clear();
+            if (pageCount <= 0 || currentScenes.isEmpty()) {
+                return;
+            }
+            double pageHpt = pageHeightPt(currentPage);
+            for (Scene scene : currentScenes) {
+                List<ClipMatchViewModel> sceneClips = currentByScene.getOrDefault(
+                    scene.sceneNumber(), List.of());
+                if (sceneClips.isEmpty()) {
+                    continue;
+                }
+                for (int clipIdx = 0; clipIdx < sceneClips.size(); clipIdx++) {
+                    ClipMatchViewModel vm = sceneClips.get(clipIdx);
+                    BarRange range = resolveBarRange(scene, vm, currentScenes);
+                    if (range == null
+                        || currentPage < range.startPage()
+                        || currentPage > range.endPage()) {
+                        continue;
+                    }
+                    double segStartPt = currentPage == range.startPage()
+                        ? range.startYpt() : 0.0;
+                    double segEndPt = currentPage == range.endPage()
+                        ? range.endYpt() : pageHpt;
+                    segStartPt = Math.max(0.0, Math.min(pageHpt, segStartPt));
+                    segEndPt = Math.max(0.0, Math.min(pageHpt, segEndPt));
+                    if (segEndPt < segStartPt) {
+                        double swap = segStartPt;
+                        segStartPt = segEndPt;
+                        segEndPt = swap;
+                    }
+                    double yTop = segStartPt / pageHpt * displayedHeightPx;
+                    double yBot = segEndPt / pageHpt * displayedHeightPx;
+                    double segHeight = Math.max(6.0, yBot - yTop);
+
+                    Rectangle bar = buildBar(vm, clipIdx, segHeight);
+                    bar.setLayoutX(2 + clipIdx * (BAR_WIDTH + BAR_COL_GAP));
+                    bar.setLayoutY(yTop);
+                    gutterPane.getChildren().add(bar);
+                }
             }
         }
     }
