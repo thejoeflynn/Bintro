@@ -92,7 +92,7 @@ public class App extends Application {
         loadFragmentCore();
 
         Parent root = FXMLLoader.load(App.class.getResource(WELCOME_FXML));
-        Scene scene = new Scene(root, 480, 400);
+        Scene scene = new Scene(root, 760, 480);
         attachThemeStylesheet(scene);
         // Welcome screen has its own brand-locked dark styling; the theme
         // class still gets applied so any class-styled child controls render
@@ -101,6 +101,7 @@ public class App extends Application {
         stage.setTitle("Bintro");
         stage.setResizable(false);
         stage.setScene(scene);
+        stage.centerOnScreen();
         stage.show();
     }
 

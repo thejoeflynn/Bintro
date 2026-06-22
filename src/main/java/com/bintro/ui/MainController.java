@@ -1,6 +1,7 @@
 package com.bintro.ui;
 
 import com.bintro.App;
+import com.bintro.RecentProjects;
 import com.bintro.export.ClipMatch;
 import com.bintro.export.Exporter;
 import com.bintro.matching.BackendProbe;
@@ -16,12 +17,19 @@ import com.bintro.parser.ScenePositionIndex;
 import com.bintro.parser.ScriptParser;
 import com.bintro.transcription.Transcriber;
 
+import javafx.animation.FadeTransition;
+import javafx.animation.Interpolator;
+import javafx.animation.PauseTransition;
+import javafx.animation.ScaleTransition;
+import javafx.animation.SequentialTransition;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.concurrent.Task;
 import javafx.concurrent.Worker;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -44,8 +52,12 @@ import javafx.scene.input.Dragboard;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
+import javafx.scene.shape.SVGPath;
 import javafx.scene.web.WebView;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
@@ -148,6 +160,13 @@ public class MainController {
     @FXML private ProgressBar overlayProgressBar;
     @FXML private Button overlayCancelButton;
 
+    /** Cinematic film-reel spinner injected at the top of the loading overlay. */
+    private FilmReelLoader filmReel;
+    /** Lazily-built keyboard-shortcuts overlay (Help → Keyboard Shortcuts). */
+    private StackPane shortcutsOverlay;
+    /** Lazily-built completion flourish overlay. */
+    private StackPane flourishOverlay;
+
     /** Divider position when the video preview opens from collapsed. */
     private static final double VIDEO_DIVIDER_OPEN = 0.62;
 
@@ -183,6 +202,14 @@ public class MainController {
         applyThemeToCurrentScene();
         setupDragAndDrop();
         showSetup();
+
+        // Cinematic loader at the top of the loading overlay.
+        filmReel = new FilmReelLoader();
+        filmReel.setVisible(false);
+        filmReel.setManaged(false);
+        if (loadingOverlay != null) {
+            loadingOverlay.getChildren().add(0, filmReel);
+        }
 
         // Scroll the script viewer to the selected row's scene.
         clipTable.getSelectionModel().selectedItemProperty().addListener((obs, oldVm, newVm) -> {
@@ -305,6 +332,173 @@ public class MainController {
     /** Shows or hides the full-window loading overlay on top of the workspace. */
     private void setLoadingOverlayShown(boolean shown) {
         setNodeShown(loadingOverlay, shown);
+        if (filmReel != null) {
+            if (shown) {
+                filmReel.start();
+            } else {
+                filmReel.stop();
+            }
+        }
+    }
+
+    /**
+     * Loads a footage folder + script into the setup screen (used when the
+     * welcome screen reopens a recent project). Both load asynchronously and
+     * leave the user on the setup screen, ready to Run.
+     */
+    public void loadProject(File footage, File script) {
+        if (footage != null && footage.isDirectory()) {
+            loadFootageFolder(footage);
+        }
+        if (script != null && script.isFile()) {
+            loadScriptFile(script);
+        }
+    }
+
+    /** View → Full Screen (and ⌘⇧F): toggles the host stage's full-screen mode. */
+    @FXML
+    private void onToggleFullScreen() {
+        if (clipTable == null || clipTable.getScene() == null) {
+            return;
+        }
+        if (clipTable.getScene().getWindow() instanceof Stage stage) {
+            boolean entering = !stage.isFullScreen();
+            stage.setFullScreenExitHint(
+                "Press Esc or ⌘⇧F to exit full screen");
+            stage.setFullScreen(entering);
+        }
+    }
+
+    /** Help → Keyboard Shortcuts (and ⌘/): toggles the shortcuts overlay. */
+    @FXML
+    private void onShowShortcuts() {
+        if (centerStack == null) {
+            return;
+        }
+        if (shortcutsOverlay == null) {
+            shortcutsOverlay = buildShortcutsOverlay();
+            centerStack.getChildren().add(shortcutsOverlay);
+        }
+        boolean show = !shortcutsOverlay.isVisible();
+        setNodeShown(shortcutsOverlay, show);
+        if (show) {
+            shortcutsOverlay.toFront();
+        }
+    }
+
+    private StackPane buildShortcutsOverlay() {
+        VBox card = new VBox(10);
+        card.getStyleClass().add("bintro-shortcuts-card");
+        card.setAlignment(Pos.CENTER_LEFT);
+        card.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        card.setPadding(new Insets(24, 30, 24, 30));
+
+        Label title = new Label("Keyboard Shortcuts");
+        title.getStyleClass().add("bintro-shortcuts-title");
+        card.getChildren().add(title);
+
+        String[][] rows = {
+            {"⌘⇧F", "Full screen"},
+            {"⌘/", "This shortcuts panel"},
+            {"⌘E", "Export to folder"},
+            {"⌘1 – ⌘4", "Light / Dark / Navy / Forest theme"},
+            {"Space", "Play / pause the video preview"},
+            {"Esc", "Exit full screen · close this panel"},
+        };
+        for (String[] row : rows) {
+            Label key = new Label(row[0]);
+            key.getStyleClass().add("bintro-shortcuts-key");
+            key.setMinWidth(96);
+            Label desc = new Label(row[1]);
+            desc.getStyleClass().add("bintro-shortcuts-desc");
+            HBox line = new HBox(16, key, desc);
+            line.setAlignment(Pos.CENTER_LEFT);
+            card.getChildren().add(line);
+        }
+
+        Label hint = new Label("Click anywhere to dismiss");
+        hint.getStyleClass().add("bintro-shortcuts-hint");
+        card.getChildren().add(hint);
+
+        StackPane overlay = new StackPane(card);
+        overlay.getStyleClass().add("bintro-shortcuts-overlay");
+        overlay.setOnMouseClicked(e -> setNodeShown(overlay, false));
+        overlay.setVisible(false);
+        overlay.setManaged(false);
+        return overlay;
+    }
+
+    /**
+     * Plays a brief celebratory flourish — an animated check + summary — over
+     * the workspace after a successful run, then fades away.
+     */
+    private void showCompletionFlourish(int matchedClips, int matchedScenes) {
+        if (centerStack == null) {
+            return;
+        }
+        if (flourishOverlay == null) {
+            flourishOverlay = new StackPane();
+            flourishOverlay.getStyleClass().add("bintro-flourish-overlay");
+            flourishOverlay.setMouseTransparent(true);
+            centerStack.getChildren().add(flourishOverlay);
+        }
+        flourishOverlay.getChildren().clear();
+
+        Circle disc = new Circle(46);
+        disc.getStyleClass().add("bintro-flourish-disc");
+        disc.setFill(Color.web("#5aaa6a"));
+
+        SVGPath check = new SVGPath();
+        check.setContent("M -22 2 L -7 17 L 22 -16");
+        check.setFill(Color.TRANSPARENT);
+        check.setStroke(Color.WHITE);
+        check.setStrokeWidth(7);
+
+        StackPane badge = new StackPane(disc, check);
+
+        Label headline = new Label("Done");
+        headline.getStyleClass().add("bintro-flourish-headline");
+        Label summary = new Label(matchedClips + (matchedClips == 1 ? " clip" : " clips")
+            + " matched across " + matchedScenes
+            + (matchedScenes == 1 ? " scene" : " scenes"));
+        summary.getStyleClass().add("bintro-flourish-summary");
+
+        VBox content = new VBox(14, badge, headline, summary);
+        content.setAlignment(Pos.CENTER);
+        flourishOverlay.getChildren().add(content);
+
+        setNodeShown(flourishOverlay, true);
+        flourishOverlay.toFront();
+
+        content.setOpacity(0);
+        content.setScaleX(0.6);
+        content.setScaleY(0.6);
+
+        ScaleTransition pop = new ScaleTransition(Duration.millis(420), content);
+        pop.setFromX(0.6);
+        pop.setFromY(0.6);
+        pop.setToX(1.0);
+        pop.setToY(1.0);
+        pop.setInterpolator(Interpolator.EASE_OUT);
+
+        FadeTransition fadeIn = new FadeTransition(Duration.millis(280), content);
+        fadeIn.setFromValue(0);
+        fadeIn.setToValue(1);
+
+        PauseTransition hold = new PauseTransition(Duration.millis(1400));
+
+        FadeTransition fadeOut = new FadeTransition(Duration.millis(420), flourishOverlay);
+        fadeOut.setFromValue(1);
+        fadeOut.setToValue(0);
+
+        pop.play();
+        fadeIn.play();
+        SequentialTransition seq = new SequentialTransition(hold, fadeOut);
+        seq.setOnFinished(e -> {
+            setNodeShown(flourishOverlay, false);
+            flourishOverlay.setOpacity(1);
+        });
+        seq.play();
     }
 
     private static void setNodeShown(javafx.scene.Node node, boolean shown) {
@@ -689,6 +883,9 @@ public class MainController {
             return;
         }
 
+        // Remember this footage+script pair as a recent project.
+        RecentProjects.record(footageFolder, scriptFile);
+
         // Leave the setup screen (if we're still on it) and cover the
         // workspace with the loading overlay until analysis finishes.
         showWorkspace();
@@ -875,6 +1072,19 @@ public class MainController {
         } else if (problem != null) {
             statusLabel.setText("Analysis " + problem);
             progressBar.setProgress(0);
+        } else {
+            // Success — celebrate with a brief flourish.
+            int matchedClips = (int) clipTable.getItems().stream()
+                .filter(vm -> vm.sceneNumber() > 0)
+                .count();
+            int matchedScenes = (int) clipTable.getItems().stream()
+                .filter(vm -> vm.sceneNumber() > 0)
+                .map(ClipMatchViewModel::sceneNumber)
+                .distinct()
+                .count();
+            if (matchedClips > 0) {
+                showCompletionFlourish(matchedClips, matchedScenes);
+            }
         }
     }
 
@@ -1333,7 +1543,7 @@ public class MainController {
             Parent root = loader.load();
             Stage stage = new Stage();
             stage.setTitle("Bintro");
-            javafx.scene.Scene scene = new javafx.scene.Scene(root, 900, 600);
+            javafx.scene.Scene scene = new javafx.scene.Scene(root, 1100, 720);
             App.attachThemeStylesheet(scene);
             App.applyActiveTheme(scene);
             stage.setScene(scene);

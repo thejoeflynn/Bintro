@@ -69,6 +69,7 @@ bintro/
     ├── java/com/bintro/
     │   ├── App.java             # JavaFX entry point + theme management
     │   ├── Config.java          # static property loader
+    │   ├── RecentProjects.java  # Preferences-backed recent-project list (+ seeds)
     │   ├── export/
     │   │   ├── ClipMatch.java
     │   │   └── Exporter.java
@@ -92,6 +93,7 @@ bintro/
     │   │   └── Transcriber.java
     │   └── ui/
     │       ├── ClipMatchViewModel.java
+    │       ├── FilmReelLoader.java   # animated film-reel loading spinner
     │       ├── MainController.java
     │       ├── PdfPageViewer.java
     │       ├── ScriptRenderer.java
@@ -184,8 +186,16 @@ As of feature 27 the center is a `StackPane` (`centerStack`) with three layers: 
 
 As of feature 29 the workspace left column is a vertical `SplitPane` (`leftVerticalSplit`): the footage table on top and a docked video preview (`videoSlot`) below it (bottom-left). The slot is collapsed (divider at 1.0) until a clip row is selected, then opens to `VIDEO_DIVIDER_OPEN`; the floating pop-out window from feature 27 was removed.
 
+Feature 30 (demo polish) adds: `onToggleFullScreen` (View → Full Screen, ⌘⇧F) toggling `Stage.setFullScreen`; a lazily-built **keyboard-shortcuts overlay** (`onShowShortcuts`, Help → Keyboard Shortcuts, ⌘/); a **completion flourish** (`showCompletionFlourish` — animated check + "N clips across M scenes") shown from `finishRun` on success; a `FilmReelLoader` injected into the loading overlay (started/stopped in `setLoadingOverlayShown`); `loadProject(footage, script)` used by the welcome screen to reopen a recent; and `RecentProjects.record(...)` called when a run starts.
+
 ### `ui/WelcomeController.java`
-Dark welcome screen (#111111 background), logo image, "Footage Organizer" subtitle, primary + ghost buttons. "New Project" opens main window.
+Dark welcome screen (#141414). As of feature 30 it's a **two-column splash**: brand + New / Open buttons on the left, a **Recent Projects** list on the right (built from `RecentProjects.shown()`). Each recent is a clickable card; an openable one calls `MainController.loadProject(footage, script)` after launching the main window (so the user lands on a prefilled setup screen ready to Run), seeded/stale ones just open a fresh project. Plays a fade + rise intro animation on launch. The welcome window is 760×480 (see `App.start`).
+
+### `RecentProjects.java`
+Preferences-backed list of recently-run projects (a footage folder + script pair). `record(footage, script)` is called when a run starts; `shown()` returns the most-recent-first list, padded with realistic **seeded** sample entries when sparse so the splash looks full for demos. Seeded entries carry no real paths.
+
+### `ui/FilmReelLoader.java`
+Self-contained animated loading spinner: a rotating film reel (ring + spokes + hub, JavaFX shapes) with a pulsing shimmer arc. `start()`/`stop()` gate the animation; injected at the top of MainController's loading overlay and started/stopped with overlay visibility.
 
 ### `ui/ClipMatchViewModel.java`
 JavaFX-friendly table row wrapper. Properties: `filename`, `transcript`, `sceneNumber` (editable), `sceneHeading` (auto-derived from sceneNumber), `matchType`, `exportName` (user-overridable). Has `setExportNameComputed()` (no-op if user customized) and `setExportNameByUser()` (sets customized flag).
@@ -200,7 +210,7 @@ Java object exposed to WebView JS via `window.bintro`. Has `selectClip(String fi
 Extends `BorderPane`. Shows **one page at a time, scaled to fit the viewport** like macOS Preview's "fit page": top nav bar with Prev / Next buttons, a `N / total` page counter, and **zoom controls** (− / zoom % / + / Fit, feature 29). The center is a `ScrollPane` whose content is a centred `StackPane` wrapping the page; on every resize/zoom the page is sized to `fitScale × zoom` where `fitScale` fits the page into the viewport and `zoom == 1.0` is "fit". Zooming past 1.0 makes the page larger than the viewport and the ScrollPane reveals scrollbars (`MIN_ZOOM = 0.5`, `MAX_ZOOM = 4.0`, `ZOOM_STEP = 1.25`). Pages render at `RENDER_SCALE = 2.0f` for crisp downscaling and are cached; only the current page renders. Gutter clip bars (JavaFX `Rectangle` shapes) overlay the page's left edge and are positioned as **fractions of the displayed page** (Y values from `ScenePositionIndex` are PDF points, top-down), so they track the page at any zoom. `scrollToScene(n)` jumps to the page containing that scene. Public API (`loadPdf`, `setPositionIndex`, `updateGutterBars`, `scrollToScene`, `setOnClipSelected`, `dispose`) is unchanged.
 
 ### `ui/VideoPlayerPanel.java`
-JavaFX VBox with `MediaView`, play/pause button, scrub `Slider`, timecode `Label` (HH:MM:SS:FF at 24fps), volume `Slider`. Black background. Handles `MediaException` for unsupported formats (MXF, R3D, ProRes) with friendly fallback message. As of feature 29 it is **docked below the footage table** (bottom-left of the workspace) in `videoSlot`, inside the `leftVerticalSplit` vertical split. Hidden/collapsed until a clip row is selected; selecting a clip opens the split and loads the clip (debounced). (Feature 27's floating pop-out window was removed.)
+JavaFX VBox with `MediaView`, play/pause button, scrub `Slider`, timecode `Label` (HH:MM:SS:FF at 24fps), volume `Slider`. Black background. Handles `MediaException` for unsupported formats (MXF, R3D, ProRes) with friendly fallback message. **Docked below the footage table** (bottom-left) in `videoSlot` inside `leftVerticalSplit`; hidden/collapsed until a clip row is selected (feature 29). As of feature 30 the controls are intuitive: ▶ / ⏸ glyph button, click-the-video-to-toggle, spacebar play/pause, and a scrubber that seeks on click and live while dragging (a `seeking` flag suppresses playback-driven thumb updates), with current / total time read-outs either side.
 
 ## Theming
 
@@ -288,6 +298,7 @@ All features were built by pasting prompts from `prompts/` into Claude Code sess
 | feature-27-setup-screen-floating-video-paged-pdf.md | Dedicated setup screen + full-window loading overlay, floating pop-out video player, one-page-at-a-time PDF with jump-to-scene | Done |
 | feature-28-pdf-fit-to-window.md | PDF page fits the viewport (Preview-style "fit page"); gutter bars scale with the page | Done |
 | feature-29-dock-video-script-zoom.md | Dock video preview below the footage table (bottom-left); add zoom in/out/fit controls to the script PDF view | Done |
+| feature-30-demo-polish.md | Fullscreen, recent-projects splash (real + seeded), intuitive video controls, cinematic film-reel loader, welcome animation + shortcuts overlay, completion flourish | Done |
 
 ## Next Feature
 

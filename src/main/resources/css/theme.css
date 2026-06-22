@@ -881,3 +881,87 @@
 .theme-forest .pdf-nav-button:hover { -fx-background-color: #243c2e; -fx-border-color: #4ea860; }
 .theme-forest .pdf-page-label { -fx-text-fill: #8ab092; }
 .theme-forest .pdf-placeholder-label { -fx-text-fill: #5a7a60; }
+
+
+/* ───── Feature 30: demo polish ────────────────────────────── */
+
+/* Welcome screen — dark-locked, so no theme variants. */
+.welcome-divider { -fx-background-color: #2a2a2a; }
+.welcome-recents-header {
+    -fx-text-fill: #606060;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+}
+.welcome-recents-scroll,
+.welcome-recents-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+.welcome-recents-empty { -fx-text-fill: #555555; -fx-font-size: 11px; }
+.welcome-recent-card {
+    -fx-background-color: #1e1e1e;
+    -fx-background-radius: 7;
+    -fx-border-color: #2c2c2c;
+    -fx-border-radius: 7;
+    -fx-border-width: 1;
+    -fx-padding: 9 13 9 13;
+    -fx-cursor: hand;
+}
+.welcome-recent-card:hover {
+    -fx-background-color: #262626;
+    -fx-border-color: #3d3d3d;
+}
+.welcome-recent-card-seeded { -fx-opacity: 0.82; }
+.welcome-recent-name {
+    -fx-text-fill: #e8e8e8;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}
+.welcome-recent-sub { -fx-text-fill: #777777; -fx-font-size: 10px; }
+
+/* Keyboard-shortcuts overlay — theme-independent (sits over the workspace). */
+.bintro-shortcuts-overlay { -fx-background-color: rgba(10, 10, 12, 0.55); }
+.bintro-shortcuts-card {
+    -fx-background-color: #1f1f22;
+    -fx-background-radius: 12;
+    -fx-border-color: #3a3a3c;
+    -fx-border-radius: 12;
+    -fx-border-width: 1;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.5), 24, 0, 0, 8);
+}
+.bintro-shortcuts-title {
+    -fx-text-fill: #f0f0f0;
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-padding: 0 0 6 0;
+}
+.bintro-shortcuts-key {
+    -fx-text-fill: #c8a830;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}
+.bintro-shortcuts-desc { -fx-text-fill: #cfcfcf; -fx-font-size: 12px; }
+.bintro-shortcuts-hint {
+    -fx-text-fill: #777777;
+    -fx-font-size: 10px;
+    -fx-padding: 8 0 0 0;
+}
+
+/* Completion flourish — translucent scrim + white text reads on any theme. */
+.bintro-flourish-overlay { -fx-background-color: rgba(18, 18, 20, 0.22); }
+.bintro-flourish-disc {
+    -fx-effect: dropshadow(gaussian, rgba(90,170,106,0.6), 26, 0.3, 0, 0);
+}
+.bintro-flourish-headline {
+    -fx-text-fill: white;
+    -fx-font-size: 30px;
+    -fx-font-weight: bold;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.55), 8, 0, 0, 2);
+}
+.bintro-flourish-summary {
+    -fx-text-fill: #ececec;
+    -fx-font-size: 14px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.55), 6, 0, 0, 1);
+}
+
+/* Video play/pause button hover. */
+.video-play-button:hover { -fx-background-color: #3a3a3a; }

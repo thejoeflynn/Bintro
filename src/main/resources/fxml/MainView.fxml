@@ -40,7 +40,7 @@
                             <SeparatorMenuItem/>
                             <Menu text="Export">
                                 <items>
-                                    <MenuItem fx:id="exportMenuItem" text="Export to Folder…" onAction="#onExport"/>
+                                    <MenuItem fx:id="exportMenuItem" text="Export to Folder…" onAction="#onExport" accelerator="Shortcut+E"/>
                                     <MenuItem text="Final Draft (.fdx) (Coming soon)" disable="true"/>
                                     <MenuItem text="Adobe Premiere Pro (Coming soon)" disable="true"/>
                                     <MenuItem text="DaVinci Resolve (Coming soon)" disable="true"/>
@@ -52,6 +52,7 @@
                     </Menu>
                     <Menu text="View">
                         <items>
+                            <MenuItem text="Full Screen" onAction="#onToggleFullScreen" accelerator="Shortcut+Shift+F"/>
                             <MenuItem fx:id="editInputsMenuItem" text="Edit Footage / Script…" onAction="#onShowSetup"/>
                             <SeparatorMenuItem/>
                             <Menu text="Theme">
@@ -66,6 +67,7 @@
                     </Menu>
                     <Menu text="Help">
                         <items>
+                            <MenuItem text="Keyboard Shortcuts" onAction="#onShowShortcuts" accelerator="Shortcut+Slash"/>
                             <MenuItem text="About Bintro" onAction="#onMenuAbout"/>
                         </items>
                     </Menu>

@@ -6,6 +6,8 @@ import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
@@ -17,51 +19,65 @@ import javafx.scene.media.MediaView;
 import javafx.util.Duration;
 
 /**
- * In-app video preview for the clip review table. Selecting a row in the
- * table loads that clip into this panel; the user can play, scrub, and
- * adjust volume to verify the match before exporting.
+ * In-app video preview for the clip review table. Selecting a row loads that
+ * clip; the user can play, scrub, and adjust volume to verify the match before
+ * exporting.
  *
- * <p>Built on JavaFX's {@code javafx.media} module, which uses platform-
- * native decoders. Supports the common consumer formats (H.264/H.265 MOV,
- * MP4) on macOS. Pro/cinema formats (MXF, R3D, ProRes) generally aren't
- * decodable — for those a friendly fallback message is shown in place of
- * the player.
+ * <h2>Intuitive controls</h2>
+ * <ul>
+ *   <li>A play/pause button with ▶ / ⏸ glyphs.</li>
+ *   <li>Clicking the video surface toggles play/pause.</li>
+ *   <li>The spacebar toggles play/pause when the panel has focus.</li>
+ *   <li>The scrubber seeks on click <em>and</em> while dragging (live), with
+ *       current / total time read-outs either side.</li>
+ * </ul>
+ *
+ * <p>Built on JavaFX's {@code javafx.media} module (platform-native decoders).
+ * Pro/cinema formats (MXF, R3D, ProRes) generally aren't decodable — those show
+ * a friendly fallback message instead of the player.
  *
  * <p>Threading: every public method must be called on the FX application
- * thread. Internally, {@link MediaPlayer} callbacks (currentTimeProperty
- * listener, onEndOfMedia, onError) are already FX-thread-safe.
+ * thread.
  */
 public class VideoPlayerPanel extends VBox {
 
-    private static final String PLAY_GLYPH = "Play";
-    private static final String PAUSE_GLYPH = "Pause";
+    private static final String PLAY_GLYPH = "▶";
+    private static final String PAUSE_GLYPH = "⏸";
 
     private final MediaView mediaView = new MediaView();
-    private final Slider scrubBar = new Slider();
-    private final Slider volumeSlider = new Slider();
-    private final Label timecodeLabel = new Label("00:00:00:00");
+    private final StackPane mediaContainer = new StackPane();
+    private final Slider scrubBar = new Slider(0, 1, 0);
+    private final Slider volumeSlider = new Slider(0, 100, 80);
+    private final Label currentTimeLabel = new Label("0:00");
+    private final Label totalTimeLabel = new Label("0:00");
     private final Button playPauseButton = new Button(PLAY_GLYPH);
     private final Label clipNameLabel = new Label("");
     private final Label fallbackLabel = new Label("");
 
     private MediaPlayer player;
+    /** True while the user is actively scrubbing — suppresses playback-driven
+     *  slider updates so the thumb doesn't fight the drag. */
+    private boolean seeking = false;
 
     public VideoPlayerPanel() {
         setStyle("-fx-background-color: #1a1a1a; -fx-padding: 0;");
+        setFocusTraversable(true);
 
         clipNameLabel.setStyle(
             "-fx-font-size: 10px; -fx-text-fill: #888888;"
                 + " -fx-padding: 5 12 4 12;"
                 + " -fx-font-family: 'System';");
 
-        // Media area: a black StackPane that hosts the MediaView, plus a
-        // hidden fallback label that appears when the format is unsupported.
-        // No fixed height — it grows with the panel so the video scales as
-        // the user drags the surrounding SplitPane divider.
-        StackPane mediaContainer = new StackPane(mediaView, fallbackLabel);
-        mediaContainer.setStyle("-fx-background-color: #000000;");
+        // Media area: a black StackPane hosting the MediaView, plus a hidden
+        // fallback label for unsupported formats. Clicking it toggles playback.
+        mediaContainer.getChildren().addAll(mediaView, fallbackLabel);
+        mediaContainer.setStyle("-fx-background-color: #000000; -fx-cursor: hand;");
         mediaContainer.setMinHeight(120);
         VBox.setVgrow(mediaContainer, Priority.ALWAYS);
+        mediaContainer.setOnMouseClicked(e -> {
+            requestFocus();
+            togglePlayPause();
+        });
 
         mediaView.setPreserveRatio(true);
         mediaView.fitWidthProperty().bind(mediaContainer.widthProperty());
@@ -73,54 +89,68 @@ public class VideoPlayerPanel extends VBox {
         fallbackLabel.setVisible(false);
         fallbackLabel.setManaged(false);
 
-        // Controls row.
+        // ── Controls row ──
+        playPauseButton.getStyleClass().add("video-play-button");
         playPauseButton.setStyle(
-            "-fx-background-color: #2a2a2a;"
-                + " -fx-text-fill: #e8e8e8;"
-                + " -fx-font-size: 10px;"
-                + " -fx-font-weight: bold;"
-                + " -fx-padding: 4 12 4 12;"
-                + " -fx-background-radius: 4;"
-                + " -fx-cursor: hand;"
-                + " -fx-min-width: 52px;");
+            "-fx-background-color: #2a2a2a; -fx-text-fill: #e8e8e8;"
+                + " -fx-font-size: 13px; -fx-padding: 3 12 5 12;"
+                + " -fx-background-radius: 4; -fx-cursor: hand; -fx-min-width: 44px;");
+        playPauseButton.setFocusTraversable(false);
         playPauseButton.setOnAction(e -> togglePlayPause());
 
-        timecodeLabel.setStyle(
-            "-fx-font-family: 'System';"
-                + " -fx-font-size: 11px;"
-                + " -fx-text-fill: #aaaaaa;"
-                + " -fx-min-width: 88px;");
+        currentTimeLabel.setStyle(timeLabelStyle());
+        totalTimeLabel.setStyle(timeLabelStyle());
 
-        scrubBar.setMin(0);
-        scrubBar.setMax(100);
-        scrubBar.setValue(0);
-        scrubBar.setStyle("-fx-accent: #cccccc;");
-        // Seek when the user releases the scrub bar after dragging.
-        scrubBar.valueChangingProperty().addListener((obs, wasChanging, isChanging) -> {
-            if (!isChanging && player != null) {
-                Duration total = player.getTotalDuration();
-                if (total != null && !total.isUnknown()) {
-                    player.seek(total.multiply(scrubBar.getValue() / 100.0));
-                }
-            }
+        scrubBar.setStyle("-fx-accent: #c8a830;");
+        scrubBar.setFocusTraversable(false);
+        HBox.setHgrow(scrubBar, Priority.ALWAYS);
+        // Click and drag both seek; pressing marks us as scrubbing so playback
+        // updates don't yank the thumb.
+        scrubBar.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
+            seeking = true;
+            seekToSliderFraction(fractionAt(e.getX()));
+        });
+        scrubBar.addEventFilter(MouseEvent.MOUSE_DRAGGED, e ->
+            seekToSliderFraction(fractionAt(e.getX())));
+        scrubBar.addEventFilter(MouseEvent.MOUSE_RELEASED, e -> {
+            seekToSliderFraction(fractionAt(e.getX()));
+            seeking = false;
         });
 
-        volumeSlider.setMin(0);
-        volumeSlider.setMax(100);
-        volumeSlider.setValue(80);
         volumeSlider.setPrefWidth(80);
         volumeSlider.setStyle("-fx-accent: #cccccc;");
-
+        volumeSlider.setFocusTraversable(false);
         Label volumeIcon = new Label("Vol");
         volumeIcon.setStyle("-fx-text-fill: #777777; -fx-font-size: 10px;");
 
-        HBox controls = new HBox(10, playPauseButton, timecodeLabel, scrubBar,
-            volumeIcon, volumeSlider);
+        HBox controls = new HBox(10, playPauseButton, currentTimeLabel, scrubBar,
+            totalTimeLabel, volumeIcon, volumeSlider);
         controls.setAlignment(Pos.CENTER_LEFT);
         controls.setStyle("-fx-background-color: #141414; -fx-padding: 6 12 6 12;");
-        HBox.setHgrow(scrubBar, Priority.ALWAYS);
 
         getChildren().addAll(clipNameLabel, mediaContainer, controls);
+
+        // Spacebar = play/pause when the panel (or a child) has focus.
+        setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.SPACE) {
+                togglePlayPause();
+                e.consume();
+            }
+        });
+    }
+
+    private static String timeLabelStyle() {
+        return "-fx-font-family: 'System'; -fx-font-size: 11px;"
+            + " -fx-text-fill: #aaaaaa; -fx-min-width: 40px;";
+    }
+
+    /** Maps a mouse X within the scrub bar to a 0..1 fraction. */
+    private double fractionAt(double x) {
+        double w = scrubBar.getWidth();
+        if (w <= 0) {
+            return 0;
+        }
+        return Math.max(0.0, Math.min(1.0, x / w));
     }
 
     /**
@@ -144,8 +174,6 @@ public class VideoPlayerPanel extends VBox {
             hideFallback();
             wireUpPlayer(p, clip);
         } catch (RuntimeException e) {
-            // MediaException (a RuntimeException) covers most unsupported-format
-            // cases; an IllegalArgumentException can also fire for bad URIs.
             System.err.println("VideoPlayerPanel: failed to open '"
                 + clip.filename() + "': " + e.getClass().getSimpleName()
                 + ": " + e.getMessage());
@@ -154,23 +182,17 @@ public class VideoPlayerPanel extends VBox {
     }
 
     private void wireUpPlayer(MediaPlayer p, Clip clip) {
-        // Drive the scrub bar from playback progress (unless the user is
-        // actively dragging it).
         p.currentTimeProperty().addListener((obs, oldT, now) -> {
-            if (now == null) {
+            if (now == null || seeking) {
                 return;
             }
-            if (!scrubBar.isValueChanging()) {
-                Duration total = p.getTotalDuration();
-                if (total != null && total.greaterThan(Duration.ZERO)
-                    && !total.isUnknown()) {
-                    scrubBar.setValue(now.toSeconds() / total.toSeconds() * 100);
-                }
+            Duration total = p.getTotalDuration();
+            if (total != null && total.greaterThan(Duration.ZERO) && !total.isUnknown()) {
+                scrubBar.setValue(now.toSeconds() / total.toSeconds());
             }
-            updateTimecode(now);
+            currentTimeLabel.setText(clock(now));
         });
 
-        // Bind volume slider to player volume (0..1).
         p.volumeProperty().bind(volumeSlider.valueProperty().divide(100));
 
         p.setOnEndOfMedia(() -> {
@@ -179,9 +201,11 @@ public class VideoPlayerPanel extends VBox {
             playPauseButton.setText(PLAY_GLYPH);
         });
 
-        p.setOnReady(() -> updateTimecode(Duration.ZERO));
+        p.setOnReady(() -> {
+            currentTimeLabel.setText("0:00");
+            totalTimeLabel.setText(clock(p.getTotalDuration()));
+        });
 
-        // Some formats survive Media construction but fail asynchronously.
         p.setOnError(() -> {
             MediaException err = p.getError();
             System.err.println("VideoPlayerPanel: media error for '"
@@ -204,22 +228,32 @@ public class VideoPlayerPanel extends VBox {
         }
     }
 
-    /** Formats a {@link Duration} as {@code HH:MM:SS:FF} at 24 fps. */
-    private void updateTimecode(Duration d) {
-        if (d == null) {
-            timecodeLabel.setText("00:00:00:00");
+    /** Seeks the player to {@code fraction} (0..1) of its duration. */
+    private void seekToSliderFraction(double fraction) {
+        scrubBar.setValue(fraction);
+        if (player == null) {
             return;
         }
-        long totalSeconds = (long) d.toSeconds();
-        long hours = totalSeconds / 3600;
-        long minutes = (totalSeconds % 3600) / 60;
-        long seconds = totalSeconds % 60;
-        long frames = Math.round((d.toSeconds() - totalSeconds) * 24);
-        if (frames >= 24) {
-            frames = 23;
+        Duration total = player.getTotalDuration();
+        if (total != null && !total.isUnknown()) {
+            Duration target = total.multiply(fraction);
+            player.seek(target);
+            currentTimeLabel.setText(clock(target));
         }
-        timecodeLabel.setText(String.format("%02d:%02d:%02d:%02d",
-            hours, minutes, seconds, frames));
+    }
+
+    /** Formats a {@link Duration} as {@code M:SS} (or {@code H:MM:SS}). */
+    private static String clock(Duration d) {
+        if (d == null || d.isUnknown()) {
+            return "0:00";
+        }
+        long t = (long) Math.floor(d.toSeconds());
+        long h = t / 3600;
+        long m = (t % 3600) / 60;
+        long s = t % 60;
+        return h > 0
+            ? String.format("%d:%02d:%02d", h, m, s)
+            : String.format("%d:%02d", m, s);
     }
 
     /**
@@ -241,8 +275,10 @@ public class VideoPlayerPanel extends VBox {
             player = null;
         }
         mediaView.setMediaPlayer(null);
+        seeking = false;
         scrubBar.setValue(0);
-        timecodeLabel.setText("00:00:00:00");
+        currentTimeLabel.setText("0:00");
+        totalTimeLabel.setText("0:00");
         playPauseButton.setText(PLAY_GLYPH);
     }
 
@@ -252,7 +288,6 @@ public class VideoPlayerPanel extends VBox {
     }
 
     private void showUnsupportedFallback(Clip clip) {
-        // Drop the failed player; the fallback label takes the foreground.
         mediaView.setMediaPlayer(null);
         if (player != null) {
             try {
