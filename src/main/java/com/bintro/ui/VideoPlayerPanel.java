@@ -6,6 +6,7 @@ import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
+import javafx.scene.Node;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
@@ -16,6 +17,9 @@ import javafx.scene.media.Media;
 import javafx.scene.media.MediaException;
 import javafx.scene.media.MediaPlayer;
 import javafx.scene.media.MediaView;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Polygon;
+import javafx.scene.shape.Rectangle;
 import javafx.util.Duration;
 
 /**
@@ -25,7 +29,8 @@ import javafx.util.Duration;
  *
  * <h2>Intuitive controls</h2>
  * <ul>
- *   <li>A play/pause button with ▶ / ⏸ glyphs.</li>
+ *   <li>A play/pause button with crisp drawn icons (triangle / two bars),
+ *       not font glyphs.</li>
  *   <li>Clicking the video surface toggles play/pause.</li>
  *   <li>The spacebar toggles play/pause when the panel has focus.</li>
  *   <li>The scrubber seeks on click <em>and</em> while dragging (live), with
@@ -41,8 +46,8 @@ import javafx.util.Duration;
  */
 public class VideoPlayerPanel extends VBox {
 
-    private static final String PLAY_GLYPH = "▶";
-    private static final String PAUSE_GLYPH = "⏸";
+    /** Icon fill — light, matching the control-bar text. */
+    private static final Color ICON_FILL = Color.web("#e8e8e8");
 
     private final MediaView mediaView = new MediaView();
     private final StackPane mediaContainer = new StackPane();
@@ -50,7 +55,11 @@ public class VideoPlayerPanel extends VBox {
     private final Slider volumeSlider = new Slider(0, 100, 80);
     private final Label currentTimeLabel = new Label("0:00");
     private final Label totalTimeLabel = new Label("0:00");
-    private final Button playPauseButton = new Button(PLAY_GLYPH);
+    private final Button playPauseButton = new Button();
+    /** Drawn icons swapped onto the button via setGraphic — kept around so the
+     *  swap is a cheap reference change, not a rebuild. */
+    private final Node playIcon = buildPlayIcon();
+    private final Node pauseIcon = buildPauseIcon();
     private final Label clipNameLabel = new Label("");
     private final Label fallbackLabel = new Label("");
 
@@ -92,10 +101,11 @@ public class VideoPlayerPanel extends VBox {
         // ── Controls row ──
         playPauseButton.getStyleClass().add("video-play-button");
         playPauseButton.setStyle(
-            "-fx-background-color: #2a2a2a; -fx-text-fill: #e8e8e8;"
-                + " -fx-font-size: 13px; -fx-padding: 3 12 5 12;"
+            "-fx-background-color: #2a2a2a;"
+                + " -fx-padding: 6 10 6 10;"
                 + " -fx-background-radius: 4; -fx-cursor: hand; -fx-min-width: 44px;");
         playPauseButton.setFocusTraversable(false);
+        playPauseButton.setGraphic(playIcon);
         playPauseButton.setOnAction(e -> togglePlayPause());
 
         currentTimeLabel.setStyle(timeLabelStyle());
@@ -198,7 +208,7 @@ public class VideoPlayerPanel extends VBox {
         p.setOnEndOfMedia(() -> {
             p.seek(Duration.ZERO);
             p.pause();
-            playPauseButton.setText(PLAY_GLYPH);
+            playPauseButton.setGraphic(playIcon);
         });
 
         p.setOnReady(() -> {
@@ -221,11 +231,36 @@ public class VideoPlayerPanel extends VBox {
         }
         if (player.getStatus() == MediaPlayer.Status.PLAYING) {
             player.pause();
-            playPauseButton.setText(PLAY_GLYPH);
+            playPauseButton.setGraphic(playIcon);
         } else {
             player.play();
-            playPauseButton.setText(PAUSE_GLYPH);
+            playPauseButton.setGraphic(pauseIcon);
         }
+    }
+
+    /** A right-pointing triangle (~12×14 px), filled light. */
+    private static Node buildPlayIcon() {
+        Polygon triangle = new Polygon(
+            0.0, 0.0,
+            0.0, 14.0,
+            12.0, 7.0);
+        triangle.setFill(ICON_FILL);
+        return triangle;
+    }
+
+    /** Two vertical rounded bars (~4×14 px), filled light. */
+    private static Node buildPauseIcon() {
+        HBox bars = new HBox(3, bar(), bar());
+        bars.setAlignment(Pos.CENTER);
+        return bars;
+    }
+
+    private static Rectangle bar() {
+        Rectangle r = new Rectangle(4, 14);
+        r.setArcWidth(2);
+        r.setArcHeight(2);
+        r.setFill(ICON_FILL);
+        return r;
     }
 
     /** Seeks the player to {@code fraction} (0..1) of its duration. */
@@ -279,7 +314,7 @@ public class VideoPlayerPanel extends VBox {
         scrubBar.setValue(0);
         currentTimeLabel.setText("0:00");
         totalTimeLabel.setText("0:00");
-        playPauseButton.setText(PLAY_GLYPH);
+        playPauseButton.setGraphic(playIcon);
     }
 
     /** Releases all player resources. Call from the host stage's close-request. */
