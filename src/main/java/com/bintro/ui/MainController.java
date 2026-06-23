@@ -56,9 +56,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.paint.Color;
-import javafx.scene.shape.Circle;
-import javafx.scene.shape.SVGPath;
+import javafx.scene.shape.Rectangle;
 import javafx.scene.web.WebView;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
@@ -69,6 +67,7 @@ import netscape.javascript.JSObject;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
@@ -436,8 +435,10 @@ public class MainController {
     }
 
     /**
-     * Plays a brief celebratory flourish — an animated check + summary — over
-     * the workspace after a successful run, then fades away.
+     * Plays a brief, on-brand completion card over the workspace after a
+     * successful run, then fades into it. A dark {@code #121214} field (cohesive
+     * with the loading overlay) carries the Bintro logo mark, a "Done" headline,
+     * the count summary, and a thin gold accent that draws in. Holds ~1.3 s.
      */
     private void showCompletionFlourish(int matchedClips, int matchedScenes) {
         if (centerStack == null) {
@@ -451,48 +452,64 @@ public class MainController {
         }
         flourishOverlay.getChildren().clear();
 
-        Circle disc = new Circle(46);
-        disc.getStyleClass().add("bintro-flourish-disc");
-        disc.setFill(Color.web("#5aaa6a"));
-
-        SVGPath check = new SVGPath();
-        check.setContent("M -22 2 L -7 17 L 22 -16");
-        check.setFill(Color.TRANSPARENT);
-        check.setStroke(Color.WHITE);
-        check.setStrokeWidth(7);
-
-        StackPane badge = new StackPane(disc, check);
+        // Logo mark hero — reuse the loader poster (the settled brand look).
+        ImageView logo = new ImageView();
+        try (InputStream in = getClass().getResourceAsStream("/media/loading-poster.png")) {
+            if (in != null) {
+                logo.setImage(new Image(in));
+            }
+        } catch (Exception e) {
+            System.err.println("MainController: completion logo unavailable: " + e);
+        }
+        logo.setPreserveRatio(true);
+        logo.setFitWidth(120);
+        logo.setFitHeight(120);
 
         Label headline = new Label("Done");
         headline.getStyleClass().add("bintro-flourish-headline");
+
+        // Thin gold accent under the headline; draws in from the centre.
+        Rectangle accent = new Rectangle(90, 2);
+        accent.setArcWidth(2);
+        accent.setArcHeight(2);
+        accent.getStyleClass().add("bintro-flourish-accent");
+
         Label summary = new Label(matchedClips + (matchedClips == 1 ? " clip" : " clips")
             + " matched across " + matchedScenes
             + (matchedScenes == 1 ? " scene" : " scenes"));
         summary.getStyleClass().add("bintro-flourish-summary");
 
-        VBox content = new VBox(14, badge, headline, summary);
+        VBox content = new VBox(14, logo, headline, accent, summary);
         content.setAlignment(Pos.CENTER);
         flourishOverlay.getChildren().add(content);
 
         setNodeShown(flourishOverlay, true);
         flourishOverlay.toFront();
 
+        // Card scales + fades in; the gold accent then draws in from centre.
         content.setOpacity(0);
-        content.setScaleX(0.6);
-        content.setScaleY(0.6);
+        content.setScaleX(0.85);
+        content.setScaleY(0.85);
+        accent.setScaleX(0);
 
-        ScaleTransition pop = new ScaleTransition(Duration.millis(420), content);
-        pop.setFromX(0.6);
-        pop.setFromY(0.6);
+        ScaleTransition pop = new ScaleTransition(Duration.millis(380), content);
+        pop.setFromX(0.85);
+        pop.setFromY(0.85);
         pop.setToX(1.0);
         pop.setToY(1.0);
         pop.setInterpolator(Interpolator.EASE_OUT);
 
-        FadeTransition fadeIn = new FadeTransition(Duration.millis(280), content);
+        FadeTransition fadeIn = new FadeTransition(Duration.millis(300), content);
         fadeIn.setFromValue(0);
         fadeIn.setToValue(1);
 
-        PauseTransition hold = new PauseTransition(Duration.millis(1400));
+        ScaleTransition drawAccent = new ScaleTransition(Duration.millis(420), accent);
+        drawAccent.setFromX(0);
+        drawAccent.setToX(1);
+        drawAccent.setInterpolator(Interpolator.EASE_OUT);
+        drawAccent.setDelay(Duration.millis(260));
+
+        PauseTransition hold = new PauseTransition(Duration.millis(1300));
 
         FadeTransition fadeOut = new FadeTransition(Duration.millis(420), flourishOverlay);
         fadeOut.setFromValue(1);
@@ -500,6 +517,7 @@ public class MainController {
 
         pop.play();
         fadeIn.play();
+        drawAccent.play();
         SequentialTransition seq = new SequentialTransition(hold, fadeOut);
         seq.setOnFinished(e -> {
             setNodeShown(flourishOverlay, false);

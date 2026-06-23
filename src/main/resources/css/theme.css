@@ -947,21 +947,20 @@
     -fx-padding: 8 0 0 0;
 }
 
-/* Completion flourish — translucent scrim + white text reads on any theme. */
-.bintro-flourish-overlay { -fx-background-color: rgba(18, 18, 20, 0.22); }
-.bintro-flourish-disc {
-    -fx-effect: dropshadow(gaussian, rgba(90,170,106,0.6), 26, 0.3, 0, 0);
-}
+/* Completion card — dark #121214 field cohesive with the loading overlay,
+ * light text, thin gold accent. Theme-independent. */
+.bintro-flourish-overlay { -fx-background-color: #121214; }
 .bintro-flourish-headline {
-    -fx-text-fill: white;
+    -fx-text-fill: #f4f4f4;
     -fx-font-size: 30px;
     -fx-font-weight: bold;
-    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.55), 8, 0, 0, 2);
+}
+.bintro-flourish-accent {
+    -fx-fill: #c8a830;
 }
 .bintro-flourish-summary {
-    -fx-text-fill: #ececec;
+    -fx-text-fill: #aaaaaa;
     -fx-font-size: 14px;
-    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.55), 6, 0, 0, 1);
 }
 
 /* Video play/pause button hover. */
