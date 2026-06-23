@@ -3,6 +3,7 @@ package com.bintro.ui;
 import com.bintro.App;
 import com.bintro.RecentProjects;
 import com.bintro.RecentProjects.Entry;
+import com.bintro.project.ProjectFile;
 
 import javafx.animation.FadeTransition;
 import javafx.animation.Interpolator;
@@ -139,10 +140,15 @@ public class WelcomeController {
             new FileChooser.ExtensionFilter("Bintro Project", "*.bintro")
         );
         File chosen = chooser.showOpenDialog(openProjectButton.getScene().getWindow());
-        if (chosen != null) {
-            // Stub — project file loading lands in a later feature.
-            System.out.println("WelcomeController: open project (stub): "
-                + chosen.getAbsolutePath());
+        if (chosen == null) {
+            return;
+        }
+        try {
+            ProjectFile project = ProjectFile.read(chosen);
+            openMainWithProject(project);
+        } catch (Exception e) {
+            System.err.println("WelcomeController: failed to open project '"
+                + chosen + "': " + e);
         }
     }
 
@@ -152,6 +158,29 @@ public class WelcomeController {
      * the user can hit Run straight away.
      */
     private void openMain(File footage, File script) {
+        MainController controller = openMainWindow();
+        if (controller != null && footage != null && script != null) {
+            controller.loadProject(footage, script);
+        }
+    }
+
+    /**
+     * Opens the main window and restores a saved {@code .bintro} project into
+     * it (footage + script loaded, scene assignments restored, landing in the
+     * workspace).
+     */
+    private void openMainWithProject(ProjectFile project) {
+        MainController controller = openMainWindow();
+        if (controller != null) {
+            controller.openProject(project);
+        }
+    }
+
+    /**
+     * Loads MainView into a fresh stage, shows it, and closes the welcome
+     * window. Returns the new window's controller (or null on failure).
+     */
+    private MainController openMainWindow() {
         try {
             FXMLLoader loader = new FXMLLoader(getClass().getResource(MAIN_FXML));
             Parent root = loader.load();
@@ -164,15 +193,13 @@ public class WelcomeController {
             mainStage.setScene(scene);
             mainStage.show();
 
-            if (controller != null && footage != null && script != null) {
-                controller.loadProject(footage, script);
-            }
-
             Stage welcomeStage = (Stage) newProjectButton.getScene().getWindow();
             welcomeStage.close();
+            return controller;
         } catch (IOException e) {
             System.err.println("WelcomeController: failed to open main window: " + e);
             e.printStackTrace();
+            return null;
         }
     }
 }

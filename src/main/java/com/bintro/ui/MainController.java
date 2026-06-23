@@ -15,6 +15,7 @@ import com.bintro.media.ScanResult;
 import com.bintro.parser.Scene;
 import com.bintro.parser.ScenePositionIndex;
 import com.bintro.parser.ScriptParser;
+import com.bintro.project.ProjectFile;
 import com.bintro.transcription.Transcriber;
 
 import javafx.animation.FadeTransition;
@@ -95,6 +96,7 @@ public class MainController {
 
     @FXML private MenuBar menuBar;
     @FXML private javafx.scene.control.MenuItem exportMenuItem;
+    @FXML private javafx.scene.control.MenuItem saveProjectMenuItem;
     @FXML private javafx.scene.control.RadioMenuItem themeLight;
     @FXML private javafx.scene.control.RadioMenuItem themeDark;
     @FXML private javafx.scene.control.RadioMenuItem themeNavy;
@@ -110,6 +112,10 @@ public class MainController {
 
     /** User-chosen export destination, remembered for the session. */
     private File exportDestination;
+
+    /** Saved matches awaiting restore onto the table once footage + script
+     *  finish loading (set by {@link #openProject}; null otherwise). */
+    private List<ProjectFile.Match> pendingRestore;
 
     /**
      * Defers the heavyweight MediaPlayer construction so arrow-keying
@@ -817,6 +823,77 @@ public class MainController {
         clipTable.setItems(FXCollections.observableArrayList(
             clips.stream().map(c -> new ClipMatchViewModel(c, "", 0, scenes)).toList()
         ));
+        // If we're reopening a saved project, restore its scene assignments
+        // once both footage and script are loaded.
+        applyPendingRestoreIfReady();
+    }
+
+    /**
+     * Opens a saved {@code .bintro} project: loads its footage + script and
+     * restores the saved scene assignments onto the table without re-running
+     * analysis. Missing paths degrade to a friendly status message.
+     */
+    public void openProject(ProjectFile project) {
+        File footage = project.footageFile();
+        File script = project.scriptFile();
+        boolean footageOk = footage != null && footage.isDirectory();
+        boolean scriptOk = script != null && script.isFile();
+        if (footageOk && scriptOk) {
+            pendingRestore = project.matches();
+            loadFootageFolder(footage);
+            loadScriptFile(script);
+        } else if (footageOk || scriptOk) {
+            if (footageOk) {
+                loadFootageFolder(footage);
+            }
+            if (scriptOk) {
+                loadScriptFile(script);
+            }
+            statusLabel.setText("Some files in \"" + project.name()
+                + "\" are missing — opened what was found.");
+        } else {
+            statusLabel.setText("Can't open \"" + project.name()
+                + "\" — its footage and script no longer exist.");
+        }
+    }
+
+    /**
+     * Applies {@link #pendingRestore} once both footage rows and scenes are
+     * present, matching saved rows to table rows by filename. Custom export
+     * names (those differing from the auto-computed base) are preserved.
+     */
+    private void applyPendingRestoreIfReady() {
+        if (pendingRestore == null || clips.isEmpty() || scenes.isEmpty()) {
+            return;
+        }
+        Map<String, ProjectFile.Match> byName = new java.util.HashMap<>();
+        for (ProjectFile.Match m : pendingRestore) {
+            byName.put(m.filename(), m);
+        }
+        int restored = 0;
+        for (ClipMatchViewModel vm : clipTable.getItems()) {
+            ProjectFile.Match m = byName.get(vm.getFilename());
+            if (m != null) {
+                vm.sceneNumberProperty().set(m.sceneNumber());
+                restored++;
+            }
+        }
+        // Compute default export names for the restored scene numbers, then
+        // override only where the saved name differs (i.e. was customised).
+        refreshExportNames();
+        for (ClipMatchViewModel vm : clipTable.getItems()) {
+            ProjectFile.Match m = byName.get(vm.getFilename());
+            if (m != null && m.exportName() != null && !m.exportName().isBlank()
+                && !m.exportName().equals(vm.getExportName())) {
+                vm.setExportNameByUser(m.exportName());
+            }
+        }
+        pendingRestore = null;
+        refreshScriptView();
+        setExportEnabled(!clipTable.getItems().isEmpty());
+        showWorkspace();
+        statusLabel.setText("Opened project — " + restored
+            + (restored == 1 ? " match" : " matches") + " restored.");
     }
 
     private void updateRunEnabled() {
@@ -825,6 +902,10 @@ public class MainController {
         runButton.setDisable(notReady);
         if (setupRunButton != null) {
             setupRunButton.setDisable(notReady);
+        }
+        // Save Project shares Run's readiness rule — needs footage + script.
+        if (saveProjectMenuItem != null) {
+            saveProjectMenuItem.setDisable(notReady);
         }
     }
 
@@ -1555,9 +1636,12 @@ public class MainController {
         }
     }
 
-    /** Open Project menu — stub mirroring the welcome screen's stub. */
+    /** File → Open Project: read a {@code .bintro} and restore it into this window. */
     @FXML
     private void onMenuOpenProject() {
+        if (analysisTask != null && analysisTask.isRunning()) {
+            return;
+        }
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Open Bintro Project");
         chooser.getExtensionFilters().add(
@@ -1565,9 +1649,87 @@ public class MainController {
         );
         File chosen = chooser.showOpenDialog(
             selectFootageButton.getScene().getWindow());
-        if (chosen != null) {
-            System.out.println("MainController: open project (stub): "
-                + chosen.getAbsolutePath());
+        if (chosen == null) {
+            return;
+        }
+        try {
+            openProject(ProjectFile.read(chosen));
+        } catch (Exception e) {
+            statusLabel.setText("Failed to open project: " + e.getMessage());
+            System.err.println("MainController: failed to read project '"
+                + chosen + "': " + e);
+        }
+    }
+
+    /** File → Save Project: write the current footage/script + table rows to a {@code .bintro}. */
+    @FXML
+    private void onSaveProject() {
+        if (footageFolder == null || scriptFile == null) {
+            statusLabel.setText("Load footage and a script before saving a project.");
+            return;
+        }
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Save Bintro Project");
+        chooser.getExtensionFilters().add(
+            new FileChooser.ExtensionFilter("Bintro Project", "*.bintro"));
+        String projectName = footageFolder.getName();
+        chooser.setInitialFileName(projectName + ".bintro");
+        File chosen = chooser.showSaveDialog(
+            selectFootageButton.getScene().getWindow());
+        if (chosen == null) {
+            return;
+        }
+        File target = chosen.getName().toLowerCase().endsWith(".bintro")
+            ? chosen
+            : new File(chosen.getParentFile(), chosen.getName() + ".bintro");
+
+        List<ProjectFile.Match> matches = clipTable.getItems().stream()
+            .map(vm -> new ProjectFile.Match(
+                vm.getFilename(), vm.sceneNumber(), vm.getExportName()))
+            .toList();
+        ProjectFile project = new ProjectFile(projectName,
+            footageFolder.getAbsolutePath(), scriptFile.getAbsolutePath(), matches);
+        try {
+            project.write(target);
+            // A saved project is real recent work — surface it on the splash.
+            RecentProjects.record(footageFolder, scriptFile);
+            statusLabel.setText("Saved project to " + target.getName() + ".");
+        } catch (Exception e) {
+            statusLabel.setText("Failed to save project: " + e.getMessage());
+            System.err.println("MainController: failed to save project: " + e);
+        }
+    }
+
+    /**
+     * File → Main Menu (⌘M): opens a fresh welcome window and closes this one.
+     * Ignored while a run is in flight so an analysis isn't silently abandoned.
+     */
+    @FXML
+    private void onBackToMainMenu() {
+        if (analysisTask != null && analysisTask.isRunning()) {
+            return;
+        }
+        try {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/fxml/WelcomeView.fxml"));
+            Parent root = loader.load();
+            Stage welcome = new Stage();
+            welcome.setTitle("Bintro");
+            javafx.scene.Scene scene = new javafx.scene.Scene(root, 760, 480);
+            App.attachThemeStylesheet(scene);
+            App.applyActiveTheme(scene);
+            welcome.setResizable(false);
+            welcome.setScene(scene);
+            welcome.centerOnScreen();
+            welcome.show();
+
+            if (mainRoot != null && mainRoot.getScene() != null
+                && mainRoot.getScene().getWindow() instanceof Stage current) {
+                disposeOnClose();
+                current.close();
+            }
+        } catch (IOException e) {
+            System.err.println("MainController: failed to return to main menu: " + e);
+            e.printStackTrace();
         }
     }
 

@@ -36,7 +36,9 @@
                         <items>
                             <MenuItem text="New Project" onAction="#onMenuNewProject"/>
                             <MenuItem text="Open Project…" onAction="#onMenuOpenProject"/>
-                            <MenuItem text="Save Project" disable="true"/>
+                            <MenuItem fx:id="saveProjectMenuItem" text="Save Project" onAction="#onSaveProject" accelerator="Shortcut+S" disable="true"/>
+                            <SeparatorMenuItem/>
+                            <MenuItem text="Main Menu" onAction="#onBackToMainMenu" accelerator="Shortcut+M"/>
                             <SeparatorMenuItem/>
                             <Menu text="Export">
                                 <items>
