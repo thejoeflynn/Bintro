@@ -8,7 +8,6 @@
 <?import javafx.scene.control.MenuBar?>
 <?import javafx.scene.control.MenuItem?>
 <?import javafx.scene.control.ProgressBar?>
-<?import javafx.scene.control.RadioMenuItem?>
 <?import javafx.scene.control.SeparatorMenuItem?>
 <?import javafx.scene.control.SplitPane?>
 <?import javafx.scene.control.Tab?>
@@ -34,8 +33,8 @@
                 <menus>
                     <Menu text="File">
                         <items>
-                            <MenuItem text="New Project" onAction="#onMenuNewProject"/>
-                            <MenuItem text="Open Project…" onAction="#onMenuOpenProject"/>
+                            <MenuItem text="New Project" onAction="#onMenuNewProject" accelerator="Shortcut+N"/>
+                            <MenuItem text="Open Project…" onAction="#onMenuOpenProject" accelerator="Shortcut+O"/>
                             <MenuItem fx:id="saveProjectMenuItem" text="Save Project" onAction="#onSaveProject" accelerator="Shortcut+S" disable="true"/>
                             <SeparatorMenuItem/>
                             <MenuItem text="Main Menu" onAction="#onBackToMainMenu" accelerator="Shortcut+M"/>
@@ -56,15 +55,6 @@
                         <items>
                             <MenuItem text="Full Screen" onAction="#onToggleFullScreen" accelerator="Shortcut+Shift+F"/>
                             <MenuItem fx:id="editInputsMenuItem" text="Edit Footage / Script…" onAction="#onShowSetup"/>
-                            <SeparatorMenuItem/>
-                            <Menu text="Theme">
-                                <items>
-                                    <RadioMenuItem fx:id="themeLight"  text="Light"  userData="light"  selected="true" accelerator="Shortcut+1"/>
-                                    <RadioMenuItem fx:id="themeDark"   text="Dark"   userData="dark"   accelerator="Shortcut+2"/>
-                                    <RadioMenuItem fx:id="themeNavy"   text="Navy"   userData="navy"   accelerator="Shortcut+3"/>
-                                    <RadioMenuItem fx:id="themeForest" text="Forest" userData="forest" accelerator="Shortcut+4"/>
-                                </items>
-                            </Menu>
                         </items>
                     </Menu>
                     <Menu text="Help">

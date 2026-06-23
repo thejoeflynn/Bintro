@@ -117,11 +117,12 @@ bintro/
 ## Key Source Files
 
 ### `App.java`
-JavaFX entry point. Also owns theme management (no separate ThemeManager class):
-- `setActiveTheme(String)` / `getActiveTheme()` — process-wide theme state (`"light"`, `"dark"`, `"navy"`, `"forest"`)
-- `applyActiveTheme(Scene)` — swaps theme class on root node, calls `applyCss()`
-- `attachThemeStylesheet(Scene)` — attaches `theme.css` to a scene if not already present
-- Loads `Fragmentcore.otf` brand font on startup
+JavaFX entry point. Owns the **single application window** and navigation, plus theming:
+- `primaryStage()` — the one persistent stage; the app never spawns secondary windows.
+- `navigate(fxml)` — swaps the scene's root in place (preserving window size + full-screen state), reapplies the theme, returns the new controller. `setActiveCleanup(Runnable)` registers the outgoing view's teardown (run on navigate-away and on app close).
+- `applyActiveTheme(Scene)` — the app is **dark-only**; this locks `theme-dark` onto the scene root (idempotent), then `applyCss()` + `layout()`.
+- `attachThemeStylesheet(Scene)` — attaches `theme.css` to a scene if not already present.
+- Loads `Fragmentcore.otf` brand font on startup. Window is resizable (so full-screen works from any screen and persists); default 1100×720.
 
 ### `Config.java`
 Static property loader. Lookup order: `$user.dir/config.properties` → JAR directory → classpath. Methods: `get(key)`, `get(key, default)`.
@@ -185,7 +186,7 @@ public record ClipMatch(Clip clip, int sceneNumber, String exportName)
 Groups clips by scene, copies to `Scene_NN/` or `Unmatched/` folders. Renames to `01_001.mp4` format (or user-typed name if customized). Never overwrites: colliding user-typed names get `_2`/`_3`… suffixes. Optional `Exporter.Progress` callback reports (done, total, filename) per copy. Writes `rename_log.csv` with original name, new name, scene number, heading, duration, export time.
 
 ### `ui/MainController.java`
-Two-phase pipeline controller. Phase 1: scan → transcribe → match → populate TableView. Phase 2: export on user confirmation. Has `@FXML` fields for toolbar buttons, clip TableView, scene ListView, status label, progress bar, WebView/PdfPageViewer, VideoPlayerPanel, theme radio menu items (`themeLight`, `themeDark`, `themeNavy`, `themeForest`).
+Two-phase pipeline controller. Phase 1: scan → transcribe → match → populate TableView. Phase 2: export on user confirmation. Has `@FXML` fields for toolbar buttons, clip TableView, scene ListView, status label, progress bar, WebView/PdfPageViewer, VideoPlayerPanel. (The app is dark-only — no theme switcher.)
 
 As of feature 27 the center is a `StackPane` (`centerStack`) with three layers: the comparison workspace (`workspaceSplit`), a dedicated **setup screen** (`setupPane` — two click/drop zones for footage + script and a Run button), and a **full-window loading overlay** (`loadingOverlay` with `overlayStatusLabel` + `overlayProgressBar` + Cancel) shown while analysis runs. `showSetup()` / `showWorkspace()` / `setLoadingOverlayShown()` drive the transitions; the toolbar is hidden on the setup screen. View → "Edit Footage / Script…" (`onShowSetup`) returns to the setup screen. The setup zones reuse the existing `onSelectFootage` / `onSelectScript` handlers and window-level drag-and-drop; `updateSetupZones()` reflects loaded state.
 
@@ -224,15 +225,9 @@ JavaFX VBox with `MediaView`, play/pause button, scrub `Slider`, timecode `Label
 
 ## Theming
 
-Four themes: **Light** (default), **Dark**, **Navy**, **Forest**.
+**The app is dark-only.** Every screen renders dark for a consistent experience (the welcome splash, loading overlay, and completion card are dark regardless; the setup screen and workspace follow the theme class). The user-facing theme switcher and the Light/Navy/Forest palettes were removed — the in-app theme switching never worked reliably, and a single dark look matches the branded loader/completion.
 
-`theme.css` styles components via `.bintro-*` classes with `.theme-N .bintro-foo` descendant-selector overrides. Theme class applied to scene root:
-- Light: no class (base `.root` definition)
-- Dark: `.theme-dark`
-- Navy: `.theme-navy`
-- Forest: `.theme-forest`
-
-Theme management is in `App.java` — no separate `ThemeManager.java` exists. The methods `setActiveTheme()`, `applyActiveTheme()`, and `attachThemeStylesheet()` handle all theme logic. The active theme persists across launches via `java.util.prefs.Preferences`, and switching restyles every open window.
+`App.applyActiveTheme(Scene)` locks `theme-dark` onto the scene root on every navigation. `theme.css` still keeps its Light **base** rules (`.bintro-*`) with `.theme-dark .bintro-foo` descendant overrides that win because the root always carries `theme-dark`; the `.theme-navy` / `.theme-forest` blocks are dormant (no class ever applies them) and could be pruned later. There is no `ThemeManager.java`; theming lives in `App.java`.
 
 **Do not add `@font-face` blocks to `theme.css`.** The JavaFX 17 CssParser NPEs on a `@font-face` whose URL doesn't resolve, and that aborts the ENTIRE stylesheet (this was the feature 19+20 "themes broken" bug, fixed in feature 23). Fonts are loaded in `App.loadFragmentCore()` via `Font.loadFont()` instead.
 

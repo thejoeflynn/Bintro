@@ -10,8 +10,6 @@ import javafx.stage.Stage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
-import java.util.Set;
-import java.util.prefs.Preferences;
 
 public class App extends Application {
 
@@ -38,54 +36,29 @@ public class App extends Application {
      */
     private static Runnable activeCleanup;
 
-    private static final Set<String> KNOWN_THEMES = Set.of(
-        "light", "dark", "navy", "forest");
-
-    private static final String THEME_PREF_KEY = "theme";
-    private static final Preferences PREFS = Preferences.userNodeForPackage(App.class);
-
     /**
-     * Active theme name (process-wide). Updated by the theme menu so newly
-     * spawned main windows pick up the same look as the existing one.
-     * Restored from user preferences so it survives a relaunch.
+     * The app is dark-only. The stylesheet's base palette is Light; every
+     * screen renders dark by carrying the {@code theme-dark} class on its
+     * scene root (the existing {@code .theme-dark .bintro-*} rules then win).
+     * This is applied to every view in {@link #applyActiveTheme(Scene)}.
      */
-    private static volatile String activeTheme =
-        sanitizeTheme(PREFS.get(THEME_PREF_KEY, "light"));
-
-    private static String sanitizeTheme(String theme) {
-        return theme != null && KNOWN_THEMES.contains(theme) ? theme : "light";
-    }
-
-    public static String getActiveTheme() {
-        return activeTheme;
-    }
-
-    public static void setActiveTheme(String theme) {
-        if (theme != null && KNOWN_THEMES.contains(theme)) {
-            activeTheme = theme;
-            PREFS.put(THEME_PREF_KEY, theme);
-        }
-    }
+    private static final String THEME_CLASS = "theme-dark";
 
     /**
-     * Applies the active theme's class to a scene root, removing any prior
-     * theme class first so theme changes are idempotent.
+     * Locks a scene's root to the dark theme. Idempotent — safe to call on
+     * every navigation. (The brand screens — welcome, loading overlay,
+     * completion card — are dark regardless, so the whole flow is dark.)
      */
     public static void applyActiveTheme(Scene scene) {
         if (scene == null || scene.getRoot() == null) {
             return;
         }
         Parent root = scene.getRoot();
-        root.getStyleClass().removeAll("theme-light", "theme-dark",
-            "theme-navy", "theme-forest");
-        if (!"light".equals(activeTheme)) {
-            // The base palette IS the Light theme — only non-default themes
-            // need an explicit class.
-            root.getStyleClass().add("theme-" + activeTheme);
+        if (!root.getStyleClass().contains(THEME_CLASS)) {
+            root.getStyleClass().add(THEME_CLASS);
         }
-        // JavaFX *should* re-apply CSS automatically when style classes
-        // change, but a forced reapplication makes the swap immediate even
-        // when descendant rules are gated on the root's class set.
+        // Force an immediate reapplication so descendant rules gated on the
+        // root's class set take effect right away.
         root.applyCss();
         root.layout();
     }

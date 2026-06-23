@@ -94,10 +94,6 @@ public class MainController {
     @FXML private MenuBar menuBar;
     @FXML private javafx.scene.control.MenuItem exportMenuItem;
     @FXML private javafx.scene.control.MenuItem saveProjectMenuItem;
-    @FXML private javafx.scene.control.RadioMenuItem themeLight;
-    @FXML private javafx.scene.control.RadioMenuItem themeDark;
-    @FXML private javafx.scene.control.RadioMenuItem themeNavy;
-    @FXML private javafx.scene.control.RadioMenuItem themeForest;
     @FXML private Button selectFootageButton;
     @FXML private Button selectScriptButton;
     @FXML private Button runButton;
@@ -202,7 +198,6 @@ public class MainController {
             menuBar.setUseSystemMenuBar(true);
         }
         setupClipTable();
-        wireThemeMenu();
         applyThemeToCurrentScene();
         setupDragAndDrop();
         showSetup();
@@ -395,8 +390,10 @@ public class MainController {
         String[][] rows = {
             {"⌘⇧F", "Full screen"},
             {"⌘/", "This shortcuts panel"},
+            {"⌘S", "Save project"},
+            {"⌘O", "Open project"},
+            {"⌘M", "Main menu"},
             {"⌘E", "Export to folder"},
-            {"⌘1 – ⌘4", "Light / Dark / Navy / Forest theme"},
             {"Space", "Play / pause the video preview"},
             {"Esc", "Exit full screen · close this panel"},
         };
@@ -1549,51 +1546,11 @@ public class MainController {
     }
 
     /**
-     * Builds the Theme menu's {@link javafx.scene.control.ToggleGroup}
-     * programmatically (instead of in FXML via {@code <fx:define>}) because
-     * the macOS system-menu adapter chokes on the latter — it sees a
-     * Theme submenu it considers empty and suppresses the entire View menu.
-     *
-     * <p>Each radio item also has a keyboard accelerator (⌘1/⌘2/⌘3/⌘4) so
-     * the user can still switch themes even if the menu ever fails to
-     * render in the system menu strip.
-     */
-    private void wireThemeMenu() {
-        if (themeLight == null) {
-            return;
-        }
-        javafx.scene.control.ToggleGroup group = new javafx.scene.control.ToggleGroup();
-        themeLight.setToggleGroup(group);
-        themeDark.setToggleGroup(group);
-        themeNavy.setToggleGroup(group);
-        themeForest.setToggleGroup(group);
-
-        group.selectedToggleProperty().addListener((obs, oldT, newT) -> {
-            if (newT == null) {
-                return;
-            }
-            if (newT.getUserData() instanceof String themeName) {
-                App.setActiveTheme(themeName);
-                applyThemeToAllWindows();
-            }
-        });
-
-        // Mirror the persisted active theme back into the menu so freshly
-        // opened project windows show the correct radio selection.
-        javafx.scene.control.RadioMenuItem target = switch (App.getActiveTheme()) {
-            case "dark"   -> themeDark;
-            case "navy"   -> themeNavy;
-            case "forest" -> themeForest;
-            default       -> themeLight;
-        };
-        target.setSelected(true);
-    }
-
-    /**
-     * Pushes {@link App#getActiveTheme()} onto the scene root. Defers via
-     * {@code Platform.runLater} when the scene isn't attached yet (the
-     * theme menu fires during {@code initialize()}, before the FXML loader
-     * finishes wiring the scene graph).
+     * Locks this view's scene root to the (dark-only) theme. Defers via
+     * {@code Platform.runLater} when the scene isn't attached yet, since
+     * {@code initialize()} runs before the FXML loader finishes wiring the
+     * scene graph. Navigation also applies the theme, so this is belt-and-
+     * suspenders for the first paint.
      */
     private void applyThemeToCurrentScene() {
         if (clipTable == null) {
@@ -1604,21 +1561,6 @@ public class MainController {
             return;
         }
         App.applyActiveTheme(clipTable.getScene());
-    }
-
-    /**
-     * Restyles every open window (File → New Project can spawn several) so
-     * a theme change never leaves stale windows behind.
-     */
-    private void applyThemeToAllWindows() {
-        for (javafx.stage.Window w : javafx.stage.Window.getWindows()) {
-            if (w.getScene() != null) {
-                App.applyActiveTheme(w.getScene());
-            }
-        }
-        // The hosting scene may not be attached yet if the theme menu fired
-        // during initialize() — the deferred path covers it.
-        applyThemeToCurrentScene();
     }
 
     /**
