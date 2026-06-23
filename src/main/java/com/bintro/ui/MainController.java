@@ -167,8 +167,8 @@ public class MainController {
     @FXML private ProgressBar overlayProgressBar;
     @FXML private Button overlayCancelButton;
 
-    /** Cinematic film-reel spinner injected at the top of the loading overlay. */
-    private FilmReelLoader filmReel;
+    /** Branded logo-boil animation injected at the top of the loading overlay. */
+    private LoadingAnimation loadingAnimation;
     /** Lazily-built keyboard-shortcuts overlay (Help → Keyboard Shortcuts). */
     private StackPane shortcutsOverlay;
     /** Lazily-built completion flourish overlay. */
@@ -210,12 +210,12 @@ public class MainController {
         setupDragAndDrop();
         showSetup();
 
-        // Cinematic loader at the top of the loading overlay.
-        filmReel = new FilmReelLoader();
-        filmReel.setVisible(false);
-        filmReel.setManaged(false);
+        // Branded logo-boil loader at the top of the loading overlay.
+        loadingAnimation = new LoadingAnimation();
+        loadingAnimation.setVisible(false);
+        loadingAnimation.setManaged(false);
         if (loadingOverlay != null) {
-            loadingOverlay.getChildren().add(0, filmReel);
+            loadingOverlay.getChildren().add(0, loadingAnimation);
         }
 
         // Scroll the script viewer to the selected row's scene.
@@ -339,11 +339,11 @@ public class MainController {
     /** Shows or hides the full-window loading overlay on top of the workspace. */
     private void setLoadingOverlayShown(boolean shown) {
         setNodeShown(loadingOverlay, shown);
-        if (filmReel != null) {
+        if (loadingAnimation != null) {
             if (shown) {
-                filmReel.start();
+                loadingAnimation.start();
             } else {
-                filmReel.stop();
+                loadingAnimation.stop();
             }
         }
     }

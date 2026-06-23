@@ -415,18 +415,22 @@
     -fx-effect: none;
 }
 
-/* ───── Loading overlay (Light) ────────────────────────────── */
+/* ───── Loading overlay (all themes) ───────────────────────── */
+/* Fixed dark in every theme — the branded loader video is white
+ * line-art baked onto #121214, so the overlay matches it exactly
+ * for a seamless blend. The per-theme tints are intentionally NOT
+ * overridden below; do not re-add them. */
 .bintro-loading-overlay {
-    -fx-background-color: rgba(242, 242, 242, 0.97);
+    -fx-background-color: #121214;
 }
 .bintro-loading-title {
     -fx-font-size: 18px;
     -fx-font-weight: bold;
-    -fx-text-fill: #1a1a1a;
+    -fx-text-fill: #f0f0f0;
 }
 .bintro-loading-status {
     -fx-font-size: 12px;
-    -fx-text-fill: #777777;
+    -fx-text-fill: #aaaaaa;
 }
 
 /* ───── PDF page navigation (Light) ────────────────────────── */
@@ -791,7 +795,6 @@
 .theme-dark .bintro-setup-run { -fx-background-color: #e8e8e8; -fx-text-fill: #111111; }
 .theme-dark .bintro-setup-run:hover { -fx-background-color: #ffffff; }
 .theme-dark .bintro-setup-run:pressed { -fx-background-color: #c8c8c8; }
-.theme-dark .bintro-loading-overlay { -fx-background-color: rgba(20, 20, 22, 0.97); }
 .theme-dark .bintro-loading-title { -fx-text-fill: #f0f0f0; }
 .theme-dark .bintro-loading-status { -fx-text-fill: #999999; }
 .theme-dark .pdf-nav-bar { -fx-background-color: #141416; -fx-border-color: #3a3a3c; }
@@ -829,7 +832,6 @@
 .theme-navy .bintro-setup-run { -fx-background-color: #4a8fd4; -fx-text-fill: #ffffff; }
 .theme-navy .bintro-setup-run:hover { -fx-background-color: #5b9fe0; }
 .theme-navy .bintro-setup-run:pressed { -fx-background-color: #3a7cba; }
-.theme-navy .bintro-loading-overlay { -fx-background-color: rgba(11, 22, 38, 0.97); }
 .theme-navy .bintro-loading-title { -fx-text-fill: #d8e4f4; }
 .theme-navy .bintro-loading-status { -fx-text-fill: #7a90b0; }
 .theme-navy .pdf-nav-bar { -fx-background-color: #0b1626; -fx-border-color: #253a5a; }
@@ -867,7 +869,6 @@
 .theme-forest .bintro-setup-run { -fx-background-color: #4ea860; -fx-text-fill: #ffffff; }
 .theme-forest .bintro-setup-run:hover { -fx-background-color: #5cb86e; }
 .theme-forest .bintro-setup-run:pressed { -fx-background-color: #419252; }
-.theme-forest .bintro-loading-overlay { -fx-background-color: rgba(20, 31, 24, 0.97); }
 .theme-forest .bintro-loading-title { -fx-text-fill: #d4e8d8; }
 .theme-forest .bintro-loading-status { -fx-text-fill: #7a9a80; }
 .theme-forest .pdf-nav-bar { -fx-background-color: #141f18; -fx-border-color: #304838; }
