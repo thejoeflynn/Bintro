@@ -632,13 +632,45 @@ public class PdfPageViewer extends BorderPane {
         return bar;
     }
 
-    /** Jumps to the page that contains the target scene. */
+    /** Jumps to the page that contains the target scene's heading. */
     public void scrollToScene(int sceneNumber) {
         if (pageCount <= 0) {
             return;
         }
         Integer pageBoxed = sceneToPage.get(sceneNumber);
         showPage(pageBoxed == null ? 0 : pageBoxed);
+    }
+
+    /**
+     * Jumps to the page where this clip's matched dialogue actually sits — the
+     * start of its transcript span — rather than the scene heading. On long
+     * scenes (common in shooting scripts where many beats share one slugline)
+     * the heading can be pages away from the matched line, so heading-only
+     * navigation feels misaligned. Falls back to the scene heading page when no
+     * span is available.
+     */
+    public void scrollToClip(ClipMatchViewModel vm) {
+        if (pageCount <= 0 || vm == null) {
+            return;
+        }
+        Scene scene = sceneByNumber(vm.sceneNumber());
+        if (scene != null) {
+            BarRange range = resolveBarRange(scene, vm, currentScenes);
+            if (range != null) {
+                showPage(range.startPage());
+                return;
+            }
+        }
+        scrollToScene(vm.sceneNumber());
+    }
+
+    private Scene sceneByNumber(int sceneNumber) {
+        for (Scene s : currentScenes) {
+            if (s.sceneNumber() == sceneNumber) {
+                return s;
+            }
+        }
+        return null;
     }
 
     /**

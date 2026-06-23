@@ -87,7 +87,9 @@ public class ScenePositionIndex {
                 detectedHeadings.add(line);
                 currentBody = new ArrayList<>();
                 detectedBodies.add(currentBody);
-            } else if (currentBody != null) {
+            } else if (currentBody != null && !isNoiseLine(line.text())) {
+                // Skip standalone margin scene-numbers / page-numbers so they
+                // don't pollute the body lines used for transcript alignment.
                 currentBody.add(line);
             }
         }
@@ -225,7 +227,7 @@ public class ScenePositionIndex {
         if (s == null) {
             return "";
         }
-        return s.toLowerCase().replaceAll("\\s+", " ").strip();
+        return canonicalize(s).toLowerCase().replaceAll("\\s+", " ").strip();
     }
 
     private static List<String> tokenize(String text) {
@@ -233,9 +235,10 @@ public class ScenePositionIndex {
         if (text == null) {
             return words;
         }
+        String t = canonicalize(text);
         StringBuilder cur = new StringBuilder();
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
             if (Character.isLetter(c) || Character.isDigit(c) || c == '\'') {
                 cur.append(Character.toLowerCase(c));
             } else if (cur.length() > 0) {
@@ -247,5 +250,37 @@ public class ScenePositionIndex {
             words.add(cur.toString());
         }
         return words;
+    }
+
+    /**
+     * Folds typographic punctuation to ASCII so a transcript (which whisper
+     * emits with straight quotes) aligns with a script that uses curly quotes:
+     * {@code ’‘‛ʼ → '}, {@code “”„ → "}, en/em dashes → {@code -}. Without this,
+     * a word like "I'm" tokenizes differently on each side and the transcript
+     * span match fails, dropping the gutter bar back to the whole-scene extent.
+     */
+    private static String canonicalize(String s) {
+        if (s == null) {
+            return "";
+        }
+        return s
+            .replace('’', '\'').replace('‘', '\'')
+            .replace('‛', '\'').replace('ʼ', '\'')
+            .replace('“', '"').replace('”', '"').replace('„', '"')
+            .replace('–', '-').replace('—', '-');
+    }
+
+    /**
+     * True for a line that is just a margin scene-number or a page-number
+     * (e.g. {@code "20"}, {@code "12A"}, {@code "25."}). Shooting scripts print
+     * these in the margins and they end up as standalone extracted lines; they
+     * must not be treated as dialogue/action when aligning a transcript.
+     */
+    private static boolean isNoiseLine(String text) {
+        if (text == null) {
+            return false;
+        }
+        String t = text.strip();
+        return t.matches("\\d{1,4}[A-Za-z]?\\.?");
     }
 }

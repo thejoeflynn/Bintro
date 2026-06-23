@@ -210,12 +210,12 @@ public class MainController {
             loadingOverlay.getChildren().add(0, loadingAnimation);
         }
 
-        // Scroll the script viewer to the selected row's scene.
+        // Scroll the script viewer to the selected row's matched dialogue.
         clipTable.getSelectionModel().selectedItemProperty().addListener((obs, oldVm, newVm) -> {
             if (newVm == null || newVm.sceneNumber() <= 0) {
                 return;
             }
-            scrollScriptTo(newVm.sceneNumber());
+            scrollScriptToClip(newVm);
         });
 
         // Video preview is docked below the footage table (bottom-left of the
@@ -1681,6 +1681,23 @@ public class MainController {
             }
         }
         alert.showAndWait();
+    }
+
+    /**
+     * Scrolls the script to a selected clip. For a PDF this jumps to the page
+     * of the clip's matched dialogue (its transcript span), not just the scene
+     * heading — far more accurate on shooting scripts with long scenes. The
+     * FDX/WebView path still scrolls by scene id.
+     */
+    private void scrollScriptToClip(ClipMatchViewModel vm) {
+        if (vm == null || vm.sceneNumber() <= 0) {
+            return;
+        }
+        if (isPdfScript && pdfPageViewer != null) {
+            pdfPageViewer.scrollToClip(vm);
+            return;
+        }
+        scrollScriptTo(vm.sceneNumber());
     }
 
     private void scrollScriptTo(int sceneNumber) {
