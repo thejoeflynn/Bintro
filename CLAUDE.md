@@ -89,11 +89,13 @@ bintro/
     │   │   ├── ScenePositionIndex.java
     │   │   ├── ScriptElement.java
     │   │   └── ScriptParser.java
+    │   ├── project/
+    │   │   └── ProjectFile.java      # .bintro save/open (hand-rolled JSON)
     │   ├── transcription/
     │   │   └── Transcriber.java
     │   └── ui/
     │       ├── ClipMatchViewModel.java
-    │       ├── FilmReelLoader.java   # animated film-reel loading spinner
+    │       ├── LoadingAnimation.java # branded logo-boil loader (loading.mp4)
     │       ├── MainController.java
     │       ├── PdfPageViewer.java
     │       ├── ScriptRenderer.java
@@ -106,7 +108,10 @@ bintro/
         ├── fxml/
         │   ├── MainView.fxml
         │   └── WelcomeView.fxml
-        └── images/bintro-logo.png
+        ├── images/bintro-logo.png
+        └── media/
+            ├── loading.mp4          # branded loader (white-on-#121214, H.264)
+            └── loading-poster.png   # loader/completion fallback still
 ```
 
 ## Key Source Files
@@ -186,16 +191,21 @@ As of feature 27 the center is a `StackPane` (`centerStack`) with three layers: 
 
 As of feature 29 the workspace left column is a vertical `SplitPane` (`leftVerticalSplit`): the footage table on top and a docked video preview (`videoSlot`) below it (bottom-left). The slot is collapsed (divider at 1.0) until a clip row is selected, then opens to `VIDEO_DIVIDER_OPEN`; the floating pop-out window from feature 27 was removed.
 
-Feature 30 (demo polish) adds: `onToggleFullScreen` (View → Full Screen, ⌘⇧F) toggling `Stage.setFullScreen`; a lazily-built **keyboard-shortcuts overlay** (`onShowShortcuts`, Help → Keyboard Shortcuts, ⌘/); a **completion flourish** (`showCompletionFlourish` — animated check + "N clips across M scenes") shown from `finishRun` on success; a `FilmReelLoader` injected into the loading overlay (started/stopped in `setLoadingOverlayShown`); `loadProject(footage, script)` used by the welcome screen to reopen a recent; and `RecentProjects.record(...)` called when a run starts.
+Feature 30 (demo polish) adds: `onToggleFullScreen` (View → Full Screen, ⌘⇧F) toggling `Stage.setFullScreen`; a lazily-built **keyboard-shortcuts overlay** (`onShowShortcuts`, Help → Keyboard Shortcuts, ⌘/); a **completion card** (`showCompletionFlourish`) shown from `finishRun` on success; a branded loader injected into the loading overlay (started/stopped in `setLoadingOverlayShown`); `loadProject(footage, script)` used by the welcome screen to reopen a recent; and `RecentProjects.record(...)` called when a run starts.
+
+Feature 31 (demo polish 2) adds the **File menu project actions**: `onBackToMainMenu` (File → Main Menu, ⌘M — opens a fresh welcome window and closes the current one, ignored mid-run), `onSaveProject` (File → Save Project, ⌘S — writes a `.bintro` via `ProjectFile`, gated on Run readiness, records to recents), and a working `onMenuOpenProject` (reads a `.bintro` and calls `openProject(...)`). `openProject(ProjectFile)` loads the saved footage+script and, via `applyPendingRestoreIfReady()` once both finish loading, restores scene numbers + export names onto the table by filename (no re-run) and shows the workspace. The completion card and loading overlay are now dark/branded (see `LoadingAnimation`).
 
 ### `ui/WelcomeController.java`
-Dark welcome screen (#141414). As of feature 30 it's a **two-column splash**: brand + New / Open buttons on the left, a **Recent Projects** list on the right (built from `RecentProjects.shown()`). Each recent is a clickable card; an openable one calls `MainController.loadProject(footage, script)` after launching the main window (so the user lands on a prefilled setup screen ready to Run), seeded/stale ones just open a fresh project. Plays a fade + rise intro animation on launch. The welcome window is 760×480 (see `App.start`).
+Dark welcome screen (#141414). As of feature 30 it's a **two-column splash**: brand + New / Open buttons on the left, a **Recent Projects** list on the right (built from `RecentProjects.shown()`). Each recent is a clickable card; an openable one calls `MainController.loadProject(footage, script)` after launching the main window (so the user lands on a prefilled setup screen ready to Run), seeded/stale ones just open a fresh project. As of feature 31 the **Open Project** button reads a `.bintro` and calls `MainController.openProject(...)` (footage/script loaded, matches restored, lands in the workspace). Plays a fade + rise intro animation on launch. The welcome window is 760×480 (see `App.start`).
 
 ### `RecentProjects.java`
-Preferences-backed list of recently-run projects (a footage folder + script pair). `record(footage, script)` is called when a run starts; `shown()` returns the most-recent-first list, padded with realistic **seeded** sample entries when sparse so the splash looks full for demos. Seeded entries carry no real paths.
+Preferences-backed list of recently-run projects (a footage folder + script pair). `record(footage, script)` is called when a run starts and when a project is saved; `shown()` returns the most-recent-first list, padded with realistic **seeded** sample entries when sparse so the splash looks full for demos. Seeded entries carry no real paths.
 
-### `ui/FilmReelLoader.java`
-Self-contained animated loading spinner: a rotating film reel (ring + spokes + hub, JavaFX shapes) with a pulsing shimmer arc. `start()`/`stop()` gate the animation; injected at the top of MainController's loading overlay and started/stopped with overlay visibility.
+### `project/ProjectFile.java`
+On-disk `.bintro` project: footage + script paths plus the review-table rows (`Match(filename, sceneNumber, exportName)`). Dependency-free JSON — a hand-rolled writer and a tolerant recursive-descent parser (no JSON library, consistent with `SceneMatcher`). `write(File)` / `static read(File)`; `footageFile()` / `scriptFile()` return `File` or null. Saved/opened from the File menu and the welcome screen's Open button.
+
+### `ui/LoadingAnimation.java`
+Branded loading indicator (replaces the removed `FilmReelLoader`). Plays `/media/loading.mp4` on a looping, muted ~180px `MediaView`. Same `start()`/`stop()` contract as the old loader. Works under both `mvn javafx:run` (file: URL) and packaged JARs (copies the resource to a temp file, since JavaFX Media can't read `jar:` URLs); falls back to `loading-poster.png` if media playback is unavailable. The video is white line-art baked onto `#121214`, matching the (always-dark) loading overlay for a seamless blend.
 
 ### `ui/ClipMatchViewModel.java`
 JavaFX-friendly table row wrapper. Properties: `filename`, `transcript`, `sceneNumber` (editable), `sceneHeading` (auto-derived from sceneNumber), `matchType`, `exportName` (user-overridable). Has `setExportNameComputed()` (no-op if user customized) and `setExportNameByUser()` (sets customized flag).
@@ -210,7 +220,7 @@ Java object exposed to WebView JS via `window.bintro`. Has `selectClip(String fi
 Extends `BorderPane`. Shows **one page at a time, scaled to fit the viewport** like macOS Preview's "fit page": top nav bar with Prev / Next buttons, a `N / total` page counter, and **zoom controls** (− / zoom % / + / Fit, feature 29). The center is a `ScrollPane` whose content is a centred `StackPane` wrapping the page; on every resize/zoom the page is sized to `fitScale × zoom` where `fitScale` fits the page into the viewport and `zoom == 1.0` is "fit". Zooming past 1.0 makes the page larger than the viewport and the ScrollPane reveals scrollbars (`MIN_ZOOM = 0.5`, `MAX_ZOOM = 4.0`, `ZOOM_STEP = 1.25`). Pages render at `RENDER_SCALE = 2.0f` for crisp downscaling and are cached; only the current page renders. Gutter clip bars (JavaFX `Rectangle` shapes) overlay the page's left edge and are positioned as **fractions of the displayed page** (Y values from `ScenePositionIndex` are PDF points, top-down), so they track the page at any zoom. `scrollToScene(n)` jumps to the page containing that scene. Public API (`loadPdf`, `setPositionIndex`, `updateGutterBars`, `scrollToScene`, `setOnClipSelected`, `dispose`) is unchanged.
 
 ### `ui/VideoPlayerPanel.java`
-JavaFX VBox with `MediaView`, play/pause button, scrub `Slider`, timecode `Label` (HH:MM:SS:FF at 24fps), volume `Slider`. Black background. Handles `MediaException` for unsupported formats (MXF, R3D, ProRes) with friendly fallback message. **Docked below the footage table** (bottom-left) in `videoSlot` inside `leftVerticalSplit`; hidden/collapsed until a clip row is selected (feature 29). As of feature 30 the controls are intuitive: ▶ / ⏸ glyph button, click-the-video-to-toggle, spacebar play/pause, and a scrubber that seeks on click and live while dragging (a `seeking` flag suppresses playback-driven thumb updates), with current / total time read-outs either side.
+JavaFX VBox with `MediaView`, play/pause button, scrub `Slider`, timecode `Label` (HH:MM:SS:FF at 24fps), volume `Slider`. Black background. Handles `MediaException` for unsupported formats (MXF, R3D, ProRes) with friendly fallback message. **Docked below the footage table** (bottom-left) in `videoSlot` inside `leftVerticalSplit`; hidden/collapsed until a clip row is selected (feature 29). As of feature 30 the controls are intuitive: click-the-video-to-toggle, spacebar play/pause, and a scrubber that seeks on click and live while dragging (a `seeking` flag suppresses playback-driven thumb updates), with current / total time read-outs either side. As of feature 31 the play/pause button uses **drawn shapes** (a `Polygon` triangle / two rounded `Rectangle` bars) swapped via `setGraphic()`, not font glyphs.
 
 ## Theming
 
@@ -299,6 +309,7 @@ All features were built by pasting prompts from `prompts/` into Claude Code sess
 | feature-28-pdf-fit-to-window.md | PDF page fits the viewport (Preview-style "fit page"); gutter bars scale with the page | Done |
 | feature-29-dock-video-script-zoom.md | Dock video preview below the footage table (bottom-left); add zoom in/out/fit controls to the script PDF view | Done |
 | feature-30-demo-polish.md | Fullscreen, recent-projects splash (real + seeded), intuitive video controls, cinematic film-reel loader, welcome animation + shortcuts overlay, completion flourish | Done |
+| feature-31-icons-nav-loader.md | Drawn play/pause icons, `.bintro` save/open + Main Menu nav, branded logo-boil loader (replaces film reel), dark branded completion card | Done |
 
 ## Next Feature
 
