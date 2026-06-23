@@ -28,10 +28,8 @@ import javafx.collections.FXCollections;
 import javafx.concurrent.Task;
 import javafx.concurrent.Worker;
 import javafx.fxml.FXML;
-import javafx.fxml.FXMLLoader;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Parent;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
@@ -281,19 +279,10 @@ public class MainController {
             }
         });
 
-        // When the stage appears, register a close-request hook so we can
-        // tear down the lazy-render pool / open PDDocument cleanly.
-        clipTable.sceneProperty().addListener((obs, oldScene, newScene) -> {
-            if (newScene == null) {
-                return;
-            }
-            newScene.windowProperty().addListener((wObs, oldWin, newWin) -> {
-                if (newWin instanceof Stage stage) {
-                    stage.addEventHandler(javafx.stage.WindowEvent.WINDOW_CLOSE_REQUEST,
-                        ev -> disposeOnClose());
-                }
-            });
-        });
+        // Single-window app: register this view's teardown with App so the
+        // lazy-render pool / open PDDocument / media player are released when
+        // we navigate away (or the app closes), instead of per-stage hooks.
+        App.setActiveCleanup(this::disposeOnClose);
     }
 
     /** Releases the lazy-renderer's threads / open PDDocument / video player. */
@@ -1633,25 +1622,16 @@ public class MainController {
     }
 
     /**
-     * Opens a fresh main window. Each menu invocation gets its own independent
-     * project state — the existing window stays open.
+     * Resets to a fresh, empty project in the same window (the app is
+     * single-window). Ignored mid-run so an analysis isn't silently
+     * abandoned; navigating disposes this view's resources via App.
      */
     @FXML
     private void onMenuNewProject() {
-        try {
-            FXMLLoader loader = new FXMLLoader(getClass().getResource(MAIN_FXML));
-            Parent root = loader.load();
-            Stage stage = new Stage();
-            stage.setTitle("Bintro");
-            javafx.scene.Scene scene = new javafx.scene.Scene(root, 1100, 720);
-            App.attachThemeStylesheet(scene);
-            App.applyActiveTheme(scene);
-            stage.setScene(scene);
-            stage.show();
-        } catch (IOException e) {
-            System.err.println("MainController: failed to open new project window: " + e);
-            e.printStackTrace();
+        if (analysisTask != null && analysisTask.isRunning()) {
+            return;
         }
+        App.navigate(MAIN_FXML);
     }
 
     /** File → Open Project: read a {@code .bintro} and restore it into this window. */
@@ -1719,36 +1699,17 @@ public class MainController {
     }
 
     /**
-     * File → Main Menu (⌘M): opens a fresh welcome window and closes this one.
-     * Ignored while a run is in flight so an analysis isn't silently abandoned.
+     * File → Main Menu (⌘M): returns to the welcome screen in the same window,
+     * preserving its size and full-screen state. Ignored while a run is in
+     * flight so an analysis isn't silently abandoned; navigating disposes this
+     * view's resources via App.
      */
     @FXML
     private void onBackToMainMenu() {
         if (analysisTask != null && analysisTask.isRunning()) {
             return;
         }
-        try {
-            FXMLLoader loader = new FXMLLoader(getClass().getResource("/fxml/WelcomeView.fxml"));
-            Parent root = loader.load();
-            Stage welcome = new Stage();
-            welcome.setTitle("Bintro");
-            javafx.scene.Scene scene = new javafx.scene.Scene(root, 760, 480);
-            App.attachThemeStylesheet(scene);
-            App.applyActiveTheme(scene);
-            welcome.setResizable(false);
-            welcome.setScene(scene);
-            welcome.centerOnScreen();
-            welcome.show();
-
-            if (mainRoot != null && mainRoot.getScene() != null
-                && mainRoot.getScene().getWindow() instanceof Stage current) {
-                disposeOnClose();
-                current.close();
-            }
-        } catch (IOException e) {
-            System.err.println("MainController: failed to return to main menu: " + e);
-            e.printStackTrace();
-        }
+        App.navigate("/fxml/WelcomeView.fxml");
     }
 
     @FXML

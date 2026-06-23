@@ -10,9 +10,6 @@ import javafx.animation.Interpolator;
 import javafx.animation.ParallelTransition;
 import javafx.animation.TranslateTransition;
 import javafx.fxml.FXML;
-import javafx.fxml.FXMLLoader;
-import javafx.scene.Parent;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.image.Image;
@@ -21,18 +18,17 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
-import javafx.stage.Stage;
 import javafx.util.Duration;
 
 import java.io.File;
-import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
 
 /**
  * Drives the launch screen: branded logo + New / Open actions on the left, a
- * recent-projects list on the right. New Project (or opening a recent) launches
- * the full MainView in a new {@code Stage} and closes the welcome window.
+ * recent-projects list on the right. The app is single-window — New Project
+ * (or opening a recent / project) swaps this screen's content for MainView in
+ * the same window via {@link App#navigate(String)}.
  */
 public class WelcomeController {
 
@@ -177,29 +173,11 @@ public class WelcomeController {
     }
 
     /**
-     * Loads MainView into a fresh stage, shows it, and closes the welcome
-     * window. Returns the new window's controller (or null on failure).
+     * Swaps the single window's content to MainView (preserving size and
+     * full-screen state) and returns its controller, or null on failure.
      */
     private MainController openMainWindow() {
-        try {
-            FXMLLoader loader = new FXMLLoader(getClass().getResource(MAIN_FXML));
-            Parent root = loader.load();
-            MainController controller = loader.getController();
-            Stage mainStage = new Stage();
-            mainStage.setTitle("Bintro");
-            Scene scene = new Scene(root, 1100, 720);
-            App.attachThemeStylesheet(scene);
-            App.applyActiveTheme(scene);
-            mainStage.setScene(scene);
-            mainStage.show();
-
-            Stage welcomeStage = (Stage) newProjectButton.getScene().getWindow();
-            welcomeStage.close();
-            return controller;
-        } catch (IOException e) {
-            System.err.println("WelcomeController: failed to open main window: " + e);
-            e.printStackTrace();
-            return null;
-        }
+        Object controller = App.navigate(MAIN_FXML);
+        return controller instanceof MainController mc ? mc : null;
     }
 }
