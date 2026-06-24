@@ -130,6 +130,14 @@
                 <version>3.2.5</version>
             </plugin>
 
+            <!-- Run plain (non-JavaFX) main classes, e.g. the alignment
+                 diagnostic: mvn exec:java -Dexec.mainClass=... -Dexec.args="..." -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.1.1</version>
+            </plugin>
+
         </plugins>
     </build>
 
