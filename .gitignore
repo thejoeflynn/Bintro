@@ -35,3 +35,11 @@ whisper/models/
 
 # Bintro config (contains API keys)
 config.properties
+
+# macOS
+.DS_Store
+**/.DS_Store
+
+# Local AI-assistant context & feature prompt history (kept local, not published)
+CLAUDE.md
+prompts/
